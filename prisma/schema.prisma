@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Comando de criação de tabela
+// npx prisma migrate dev --name create_usuario
+
+model Usuario {
+  id     Int    @id @default(autoincrement())
+  nome   String
+  email  String @unique
+  senha  String
+  perfil String
+}
+
+model Room {
+  id      Int           @id @default(autoincrement())
+  number  String        @unique
+  statuses RoomStatus[]
+}
+
+model RoomStatus {
+  id     Int    @id @default(autoincrement())
+  room   Room   @relation(fields: [roomId], references: [id])
+  roomId Int
+  date   DateTime
+  status String
+
+  @@unique([roomId, date])
+}

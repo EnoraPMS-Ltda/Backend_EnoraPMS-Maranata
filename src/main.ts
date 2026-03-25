@@ -1,0 +1,29 @@
+// Comentado talvez precise
+/** import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+  await app.listen(process.env.PORT ?? 3000);
+}
+bootstrap(); */
+
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+
+  const app = await NestFactory.create(AppModule);
+
+  app.setGlobalPrefix('api'); // Prefixo global
+
+  app.enableCors({
+    origin: true, //"http://localhost:5173", // Abrir para origens especificas
+    credentials: true,
+  });
+
+  await app.listen(3000);
+
+}
+
+bootstrap();
