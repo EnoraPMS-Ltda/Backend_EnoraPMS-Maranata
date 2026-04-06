@@ -1,14 +1,14 @@
 <p align="center">
-  <a href="https://portifolio-jhonweyffer-itavczkzp-jhonatasweyffers-projects.vercel.app/" target="blank"><img src="https://i.pinimg.com/736x/55/ee/9b/55ee9b79bf691cf7497e2cc595b3ccfc.jpg" width="120" alt="SolimõesPMS Logo" /></a>
+  <a href="https://portifolio-jhonweyffer-itavczkzp-jhonatasweyffers-projects.vercel.app/" target="blank"><img src="https://i.pinimg.com/736x/55/ee/9b/55ee9b79bf691cf7497e2cc595b3ccfc.jpg" width="120" alt="CentralPMS Logo" /></a>
 </p>
 
 [circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
 [circleci-url]: https://circleci.com/gh/nestjs/nest
 
-<p align="center">O sistema <a href="#" target="_blank">SolimõesPMS</a> foi criado para a gerenciamento de Hoteis, Pousadas e Moteis.</p>
+<p align="center">O sistema <a href="#" target="_blank">CentralPMS</a> foi criado para a gerenciamento de Hoteis, Pousadas e Moteis.</p>
 <p align="center">  
 <a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
+<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package FLicense" /></a>
 <a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
 <a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
 <a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
@@ -23,7 +23,7 @@
 
 ## Descrição
 
-Projeto Backend do Solimões PMS criado em [Nest](https://nestjs.com/).
+Projeto Backend do Central PMS criado em [Nest](https://nestjs.com/).
 
 ## 1 - Configuração do projeto
 Inicie a instalação dos modulos:
@@ -35,7 +35,7 @@ $ npm install
 Crie um aquivo chamado .env e adicione as variaveis:
 ```bash
 # URL do Banco de Dados
-DATABASE_URL="postgresql://postgres:admin123@localhost:5432/SLM-SolimoesPMS"
+DATABASE_URL="postgresql://postgres:admin123@localhost:5432/SLC-CentralPMS"
 
 # Configurações do JWT
 JWT_SECRET=colocar_um_segredo_super_forte_muito_grande_e_complexo_123
@@ -58,7 +58,7 @@ $ npx prisma migrate dev --name init
 $ cd test
 $ npx ts-node Criar_Usuario.ts
 # Se nehum erro for exibido usuario criado
-# clara.maria@solimoes.com
+# clara.maria@central.com
 # 123456
 ```
 
