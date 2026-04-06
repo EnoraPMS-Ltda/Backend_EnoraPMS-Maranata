@@ -13,7 +13,7 @@ async function main() {
     const usuario = await prisma.usuario.create({
       data: {
         nome: "Clara Maria",
-        email: "clara.maria@solimoes.com",
+        email: "clara.maria@central.com",
         senha: senhaHash,
         perfil: "Administrador"
       }
