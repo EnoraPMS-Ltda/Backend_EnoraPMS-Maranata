@@ -7,29 +7,33 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Comando de criação de tabela
-// npx prisma migrate dev --name create_usuario
+// Enum para centralizar os níveis de acesso
+enum Role {
+  ADMIN         // Administrador
+  MANAGER       // Gerência
+  IT_SUPPORT    // TI (Suporte)
+  COLLABORATOR  // Colaborador
+}
 
-model Usuario {
-  id     Int    @id @default(autoincrement())
-  nome   String
-  email  String @unique
-  senha  String
-  perfil String
+model User {
+  id       Int    @id @default(autoincrement())
+  name     String
+  email    String @unique
+  password String
+  role     Role   @default(COLLABORATOR) // Substituindo String por Enum
 }
 
 model Room {
-  id      Int           @id @default(autoincrement())
-  number  String        @unique
+  id       Int          @id @default(autoincrement())
+  number   String       @unique
   statuses RoomStatus[]
 }
 
 model RoomStatus {
-  id     Int    @id @default(autoincrement())
-  room   Room   @relation(fields: [roomId], references: [id])
+  id     Int      @id @default(autoincrement())
+  room   Room     @relation(fields: [roomId], references: [id])
   roomId Int
   date   DateTime
   status String
-
   @@unique([roomId, date])
 }
