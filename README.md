@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="https://portifolio-jhonweyffer-itavczkzp-jhonatasweyffers-projects.vercel.app/" target="blank"><img src="https://i.pinimg.com/736x/55/ee/9b/55ee9b79bf691cf7497e2cc595b3ccfc.jpg" width="120" alt="CentralPMS Logo" /></a>
+  <a href="https://portifolio-jhonweyffer-itavczkzp-jhonatasweyffers-projects.vercel.app/" target="blank"><img src="https://i.pinimg.com/736x/55/ee/9b/55ee9b79bf691cf7497e2cc595b3ccfc.jpg" width="120" alt="EnoraPMS Logo" /></a>
 </p>
 
 [circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
 [circleci-url]: https://circleci.com/gh/nestjs/nest
 
-<p align="center">O sistema <a href="#" target="_blank">CentralPMS</a> foi criado para a gerenciamento de Hoteis, Pousadas e Moteis.</p>
+<p align="center">O sistema <a href="#" target="_blank">EnoraPMS</a> foi criado para a gerenciamento de Hoteis, Pousadas e Moteis.</p>
 <p align="center">  
 <a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
 <a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package FLicense" /></a>
@@ -23,7 +23,7 @@
 
 ## Descrição
 
-Projeto Backend do Central PMS criado em [Nest](https://nestjs.com/).
+Projeto Backend do Enora PMS criado em [Nest](https://nestjs.com/).
 
 ## 1 - Configuração do projeto
 Inicie a instalação dos modulos:
@@ -35,7 +35,7 @@ $ npm install
 Crie um aquivo chamado .env e adicione as variaveis:
 ```bash
 # URL do Banco de Dados
-DATABASE_URL="postgresql://postgres:admin123@localhost:5432/SLC-CentralPMS"
+DATABASE_URL="postgresql://postgres:admin123@localhost:5432/ENR-EnoraPMS"
 
 # Configurações do JWT
 JWT_SECRET=colocar_um_segredo_super_forte_muito_grande_e_complexo_123
@@ -58,14 +58,14 @@ $ npx prisma migrate dev --name init
 $ cd test
 $ npx ts-node Criar_Usuario.ts
 # Se nehum erro for exibido usuario criado
-# clara.maria@central.com
+# clara.maria@maranata.com
 # 123456
 ```
 
 ## 5 - Comando para criar os quartos
 Executar esse comando no banco de dados:
 ```bash
-$ INSERT INTO "Room" ("number") VALUES ('01'), ('02'), ('03'), ('04'), ('05'), ('06'), ('07'), ('08'), ('09'), ('10'), ('11'), ('12'), ('13'), ('14'), ('15'), ('16'), ('17'), ('18'), ('19'), ('20'), ('21'), ('22'), ('23'), ('24'), ('25'), ('26'), ('27'), ('28'), ('29'), ('30'), ('31'), ('32');
+$ INSERT INTO "Room" ("number") VALUES ('01'), ('02'), ('03'), ('04'), ('05'), ('06'), ('07'), ('08'), ('09'), ('10'), ('11'), ('12'), ('13'), ('14'), ('15'), ('16'), ('17'), ('18'), ('19'), ('20'), ('21'), ('22'), ('23'), ('24'), ('25'), ('26'), ('27'), ('28'), ('29'), ('30'), ('31'), ('32'), ('33');
 ```
 
 ## 6 - Compilar e executar o projeto
