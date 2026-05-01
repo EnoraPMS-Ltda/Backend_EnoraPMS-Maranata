@@ -14,6 +14,7 @@
     "sourceMap": true,
     "outDir": "./dist",
     "baseUrl": "./",
+    "ignoreDeprecations": "6.0", // Gambiarra para ignorar depreciação do Prisma Client
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,
