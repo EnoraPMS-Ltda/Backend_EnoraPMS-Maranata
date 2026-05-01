@@ -1,12 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RoomsService } from './rooms.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 describe('RoomsService', () => {
   let service: RoomsService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [RoomsService],
+      providers: [
+        RoomsService,
+        {
+          provide: PrismaService,
+          useValue: {}, // este spec só valida "should be defined"
+        },
+      ],
     }).compile();
 
     service = module.get<RoomsService>(RoomsService);
