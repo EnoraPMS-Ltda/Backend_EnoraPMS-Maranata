@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://portifolio-jhonweyffer-itavczkzp-jhonatasweyffers-projects.vercel.app/" target="blank"><img src="https://i.pinimg.com/736x/55/ee/9b/55ee9b79bf691cf7497e2cc595b3ccfc.jpg" width="120" alt="EnoraPMS Logo" /></a>
+  <a href="https://i.pinimg.com/736x/4b/b8/12/4bb812044edf1d1bd3f2d2cd696ccb2a.jpg" width="120" alt="EnoraPMS Logo" /></a>
 </p>
 
 [circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
@@ -28,7 +28,7 @@ Projeto Backend do Enora PMS criado em [Nest](https://nestjs.com/).
 ## 1 - Configuração do projeto
 Inicie a instalação dos modulos:
 ```bash
-$ npm install
+npm install
 ```
 
 ## 2 - Configuração de Ambiente .env
@@ -49,14 +49,14 @@ cp .env.example .env
 ## 3 - Criar banco de Dados Prisma
 Execute esse comando na raiz do projeto para criar as tabelas:
 ```bash
-$ npx prisma migrate dev --name init
+npx prisma migrate dev --name init
 ```
 
 ## 4 - Criar criar usuario
 
 ```bash
-$ cd test
-$ npx ts-node Criar_Usuario.ts
+cd test
+npx ts-node Criar_Usuario.ts
 # Se nehum erro for exibido usuario criado
 # clara.maria@maranata.com
 # 123456
@@ -65,20 +65,20 @@ $ npx ts-node Criar_Usuario.ts
 ## 5 - Comando para criar os quartos
 Executar esse comando no banco de dados:
 ```bash
-$ INSERT INTO "Room" ("number") VALUES ('01'), ('02'), ('03'), ('04'), ('05'), ('06'), ('07'), ('08'), ('09'), ('10'), ('11'), ('12'), ('13'), ('14'), ('15'), ('16'), ('17'), ('18'), ('19'), ('20'), ('21'), ('22'), ('23'), ('24'), ('25'), ('26'), ('27'), ('28'), ('29'), ('30'), ('31'), ('32'), ('33');
+INSERT INTO "Room" ("number") VALUES ('01'), ('02'), ('03'), ('04'), ('05'), ('06'), ('07'), ('08'), ('09'), ('10'), ('11'), ('12'), ('13'), ('14'), ('15'), ('16'), ('17'), ('18'), ('19'), ('20'), ('21'), ('22'), ('23'), ('24'), ('25'), ('26'), ('27'), ('28'), ('29'), ('30'), ('31'), ('32'), ('33');
 ```
 
 ## 6 - Compilar e executar o projeto
 Execute um desses comandos para iniciar o projeto
 ```bash
 # Melhor - Modo de Vigia de Ficheiros
-$ npm run start:dev
+npm run start:dev
 
 # development
-$ npm run start
+npm run start
 
 # production mode
-$ npm run start:prod
+npm run start:prod
 ```
 
 ## Deployment
@@ -88,8 +88,8 @@ Quando você estiver pronto para implantar seu aplicativo NestJS em produção, 
 Se você está procurando uma plataforma baseada em nuvem para implantar seu aplicativo NestJS, confira [Mau](https://mau.nestjs.com), nossa plataforma oficial para implantação de aplicativos NestJS na AWS. Mau torna a implantação simples e rápida, exigindo apenas algumas etapas simples:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm install -g @nestjs/mau
+mau deploy
 ```
 
 Com o Mau, você pode implantar seu aplicativo com apenas alguns cliques, permitindo que você se concentre na construção de recursos em vez de no gerenciamento da infraestrutura.
