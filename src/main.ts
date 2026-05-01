@@ -15,7 +15,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule);
 
-  app.setGlobalPrefix('api'); // Prefixo global
+  app.setGlobalPrefix('api/v1'); // Prefixo global
 
   app.enableCors({
     origin: true, //"http://localhost:5173", // Abrir para origens especificas
