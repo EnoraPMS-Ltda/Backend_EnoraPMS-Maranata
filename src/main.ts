@@ -7,27 +7,8 @@ async function bootstrap() {
   await app.listen(process.env.PORT ?? 3000);
 }
 bootstrap(); 
-
-
-import { ValidationPipe } from '@nestjs/common';
-import { GlobalExceptionFilter } from './common/filters';
-
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-  app.useGlobalFilters(new GlobalExceptionFilter());
-  
-  await app.listen(3000);
-}
-bootstrap();*/
-
+*/
+/*
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -42,4 +23,28 @@ async function bootstrap() {
 
   await app.listen(3000);
 }
+bootstrap();*/
+
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import { ValidationPipe } from '@nestjs/common'; 
+
+async function bootstrap() {
+
+  const app = await NestFactory.create(AppModule);
+
+  // Ativando o ValidationPipe globalmente
+  app.useGlobalPipes(new ValidationPipe());
+
+  app.setGlobalPrefix('api/v1'); // Prefixo global
+
+  app.enableCors({
+    origin: true, //"http://localhost:5173", // Abrir para origens especificas
+    credentials: true,
+  });
+
+  await app.listen(3000);
+
+}
+
 bootstrap();
