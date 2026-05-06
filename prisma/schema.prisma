@@ -37,3 +37,54 @@ model RoomStatus {
   status String
   @@unique([roomId, date])
 }
+
+// Tabela para armazenar os dados dos hóspedes
+model Guest {
+  id                      String   @id @default(uuid()) @db.Uuid
+  name                    String
+  social_name             String?             // nullable
+  nationality_country     String   @default("BR")
+  gender                  String
+  birth_date              DateTime @db.Date
+  race                    String?
+  disability              String   @default("NAO")
+  disability_type         String?
+
+  doc_type                String   @default("CPF")
+  doc_number              String   @unique
+
+  email                   String?
+  phone                   String?
+
+  residence_country       String   @default("BR")
+  zip                     String?
+  address                 String?
+  number                  String?
+  complement              String?
+  neighborhood            String?
+  city_ibge               String?
+  city_name               String?
+  state                   String?
+
+  origin_city             String?
+  origin_country          String   @default("BR")
+  destination_city        String?
+  destination_country     String   @default("BR")
+  travel_reason           String   @default("LAZER_FERIAS")
+  transport_mean          String   @default("AUTOMOVEL")
+
+  checkin_date            DateTime @db.Date
+  checkout_date           DateTime @db.Date
+  room_number             String?
+  guests_count            Int      @default(1)
+
+  created_by              String?
+  updated_by              String?
+
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
+
+  @@index([email])
+  @@index([name])
+  @@index([created_at])
+}
