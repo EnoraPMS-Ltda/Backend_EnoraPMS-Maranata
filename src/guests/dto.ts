@@ -18,9 +18,7 @@ import {
 import { Type } from 'class-transformer';
 import { PartialType } from '@nestjs/mapped-types';
 
-/**
- * Validador customizado de CPF
- */
+/** === Validador customizado de CPF === */
 @ValidatorConstraint({ async: false })
 export class IsCPFValidConstraint implements ValidatorConstraintInterface {
   validate(cpf: string) {
@@ -64,9 +62,7 @@ export function IsCPFValid(validationOptions?: ValidationOptions) {
   };
 }
 
-/**
- * DocumentoDto - representa o nó "documento_id" do JSON.
- */
+/** === DocumentoDto - representa o nó "documento_id" do JSON. === */
 class DocumentoDto {
   @IsString()
   @IsNotEmpty({ message: 'Número do documento é obrigatório' })
@@ -79,9 +75,7 @@ class DocumentoDto {
   tipo_documento_id!: string;
 }
 
-/**
- * ContatoDto - representa o nó "contato" do JSON.
- */
+/** === ContatoDto - representa o nó "contato" do JSON. === */
 class ContatoDto {
   @IsEmail({}, { message: 'Email inválido' })
   @IsOptional()
@@ -128,9 +122,7 @@ class ContatoDto {
   estado_id?: string;
 }
 
-/**
- * PessoaDto - representa o nó "pessoa" (corpo principal do request).
- */
+/** === PessoaDto - representa o nó "pessoa" (corpo principal do request). === */
 class PessoaDto {
   @IsString()
   @IsNotEmpty({ message: 'Nome é obrigatório' })
@@ -186,6 +178,7 @@ class PessoaDto {
  * CriarPessoaDto - DTO raiz para criação.
  * Exige exatamente { pessoa: { ... } }
  */
+
 export class CriarPessoaDto {
   @ValidateNested()
   @Type(() => PessoaDto)

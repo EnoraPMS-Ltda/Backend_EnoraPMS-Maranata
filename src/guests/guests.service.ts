@@ -34,7 +34,7 @@ export class GuestsService {
     const data = this.mapToCreateData(pessoa, docNumber, cpfSolicitante);
     const guest = await this.prisma.guest.create({ data });
 
-    this.logger.log(`[AUDITORIA] ${cpfSolicitante} criou pessoa ${guest.id}`);
+    this.logger.log(`[AUDITORIA] ${cpfSolicitante} criou pessoa ${guest.id}`); // Melhorar para incluir mais detalhes de quem fez ação, o quê foi feito e quando (timestamp já é automático)
     return { pessoa_id: guest.id };
   }
 
