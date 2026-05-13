@@ -88,3 +88,89 @@ model Guest {
   @@index([name])
   @@index([created_at])
 }
+
+// ... resto do schema existente ...
+
+// Enum para situação da reserva
+enum ReservationStatus {
+  CRIADA
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+  NOSHOW
+}
+
+// Enum para situação do hóspede na reserva
+enum GuestStatus {
+  AGUARDANDO_CHECKIN
+  PRECHECKIN_PENDENTE
+  PRECHECKIN_REALIZADO
+  CHECKIN_REALIZADO
+  CHECKOUT_REALIZADO
+  NOSHOW
+}
+
+// Hóspede (FNRH) - específico para o módulo de reservas
+model HoteGuest {
+  id              String   @id @default(cuid())
+  nome            String
+  tipoDocumento   String   @default("CPF")   // CPF ou PASSAPORTE
+  numeroDocumento String   @unique
+  email           String?
+  telefone        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  reservasComoResponsavel Reservation[]       @relation("responsavel")
+  reservasVinculadas      ReservationGuest[]
+}
+
+// Reserva
+model Reservation {
+  id              String            @id @default(cuid())
+  numeroReserva   String            @unique
+  numeroReservaOta String?
+  dataEntrada     DateTime          @db.Date
+  dataSaida       DateTime          @db.Date
+  origemReservaId String            @default("MEIOHOSPEDAGEM")
+  situacao        ReservationStatus @default(CRIADA)
+  quarto          String
+  valorTotal      Float?
+  formaPagamento  String?
+  statusPagamento String            @default("pendente")
+  pagoEm          DateTime?         @db.Date
+  meioTransporte  String
+  motivoViagem    String
+  linkPreCheckin  String?
+
+  hospedeResponsavelId String
+  hospedeResponsavel   HoteGuest @relation("responsavel", fields: [hospedeResponsavelId], references: [id])
+  hospedes             ReservationGuest[]
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  canceledAt      DateTime?
+
+  @@index([quarto, situacao, dataEntrada, dataSaida])
+  @@index([hospedeResponsavelId])
+}
+
+// Vínculo entre Reserva e Hóspede (acompanhantes/responsável)
+model ReservationGuest {
+  id            String      @id @default(cuid())
+  reservaId     String
+  hoteGuestId   String
+  situacao      GuestStatus @default(AGUARDANDO_CHECKIN)
+  responsavel   Boolean     @default(false)
+  preCheckinEm  DateTime?
+  checkinEm     DateTime?
+  checkoutEm    DateTime?
+  noShowEm      DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  reserva    Reservation @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+  hoteGuest  HoteGuest   @relation(fields: [hoteGuestId], references: [id])
+
+  @@unique([reservaId, hoteGuestId])
+}
