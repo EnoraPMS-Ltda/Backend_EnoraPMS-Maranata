@@ -115,6 +115,7 @@ class ContatoDto {
   @IsOptional()
   @Matches(/^\d{7}$/, { message: 'Código IBGE deve ter 7 dígitos' })
   cidade_id?: string;
+  cidade_nome?: string;
 
   @IsString()
   @IsOptional()

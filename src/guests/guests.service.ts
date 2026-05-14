@@ -131,16 +131,8 @@ export class GuestsService {
       complement: this.sanitizeString(pessoa.contato?.complemento),
       neighborhood: this.sanitizeString(pessoa.contato?.bairro),
       city_ibge: this.sanitizeString(pessoa.contato?.cidade_id),
+      city_name: this.sanitizeString(pessoa.contato?.cidade_nome), 
       state: this.sanitizeString(pessoa.contato?.estado_id),
-      origin_city: null,
-      origin_country: 'BR',
-      destination_city: null,
-      destination_country: 'BR',
-      travel_reason: 'LAZER_FERIAS',
-      transport_mean: 'AUTOMOVEL',
-      checkin_date: new Date(), // Virá do front? Por enquanto data atual
-      checkout_date: new Date(), // Idem
-      guests_count: 1,
       created_by: createdBy,
     };
   }
@@ -166,6 +158,7 @@ export class GuestsService {
       if (c.complemento !== undefined) data.complement = this.sanitizeString(c.complemento);
       if (c.bairro !== undefined) data.neighborhood = this.sanitizeString(c.bairro);
       if (c.cidade_id !== undefined) data.city_ibge = this.sanitizeString(c.cidade_id);
+      if (c.cidade_nome !== undefined) data.city_name = this.sanitizeString(c.cidade_nome);
       if (c.estado_id !== undefined) data.state = this.sanitizeString(c.estado_id);
     }
   }
