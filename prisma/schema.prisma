@@ -65,19 +65,7 @@ model Guest {
   city_ibge               String?
   city_name               String?
   state                   String?
-
-  origin_city             String?
-  origin_country          String   @default("BR")
-  destination_city        String?
-  destination_country     String   @default("BR")
-  travel_reason           String   @default("LAZER_FERIAS")
-  transport_mean          String   @default("AUTOMOVEL")
-
-  checkin_date            DateTime @db.Date
-  checkout_date           DateTime @db.Date
-  room_number             String?
-  guests_count            Int      @default(1)
-
+  
   created_by              String?
   updated_by              String?
 
@@ -88,8 +76,6 @@ model Guest {
   @@index([name])
   @@index([created_at])
 }
-
-// ... resto do schema existente ...
 
 // Enum para situação da reserva
 enum ReservationStatus {
