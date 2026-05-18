@@ -1,13 +1,14 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from './auth/auth.module';
+import { ThrottlerModule } from '@nestjs/throttler';  
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { PrismaModule } from './prisma/prisma.module'; // ← Módulo Prisma
+import { AuthModule } from './auth/auth.module'; // ← Módulo de autenticação
 import { RoomsModule } from './rooms/rooms.module'; // ← Módulo de quartos
 import { GuestsModule } from './guests/guests.module'; // ← Adicionar
-import { PrismaModule } from './prisma/prisma.module'; // ← Módulo Prisma
-import { ThrottlerModule } from '@nestjs/throttler';   // ← Rate limiting
 import { ReservationsModule } from './reservations/reservation.module'; // ← Módulo de reservas
+import { CheckModule } from './check/check.module'; // ← Módulo de check-in/check-out
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { ReservationsModule } from './reservations/reservation.module'; // ← M
     RoomsModule,
     GuestsModule,
     ReservationsModule,
+    CheckModule,
   ],
   controllers: [AppController],
   providers: [AppService],

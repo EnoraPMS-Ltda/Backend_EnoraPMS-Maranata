@@ -11,12 +11,12 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { GuestsService } from './guests.service';
 import { CriarPessoaDto, AtualizarPessoaDto } from './dto';
-import { Guest } from '@prisma/client';
+import { Hospede } from '@prisma/client'; // Importação do modelo nacionalizado do banco
 
 /**
- * Controller de Hóspedes
- * - Rotas REST para CRUD
- * - Header cpf_solicitante obrigatório em operações de escrita
+ * Controller de Hóspedes (SolimõesPMS)
+ * - Rotas REST para CRUD mapeadas em conformidade com o Prisma Schema
+ * - Header 'cpf_solicitante' obrigatório em operações de escrita para fins de auditoria
  * - Rate limiting configurado: 10 POST/min, 30 GET/min
  */
 @Controller('guests')
@@ -34,12 +34,12 @@ export class GuestsController {
 
   @Get()
   @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async findAll(): Promise<Guest[]> {
+  async findAll(): Promise<Hospede[]> {
     return this.guestsService.findAll();
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string): Promise<Guest> {
+  async findOne(@Param('id') id: string): Promise<Hospede> {
     return this.guestsService.findOne(id);
   }
 

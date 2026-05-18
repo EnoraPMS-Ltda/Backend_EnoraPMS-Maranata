@@ -8,24 +8,35 @@ import {
   Param,
   Query,
   Body,
-  HttpCode,
-  HttpStatus,
+  Headers,
   BadRequestException,
   NotFoundException,
   ConflictException,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { randomUUID } from 'crypto';
+import {
+  BuscarHospedeDto,
+  CriarReservaDto,
+  AtualizarReservaDto,
+  VincularHospedeDto,
+  AtualizarStatusHospedeDto,
+} from './reservation.security.dto';
 
-// ---------- Helpers de mapeamento ----------
+// Classes utilitárias no topo para evitar o erro de inicialização em tempo de execução (TDZ)
+class PatchedUpdateReservaDto extends AtualizarReservaDto {}
+class StarsStatusHospedeDto extends AtualizarStatusHospedeDto {}
+
+// ---------- Mapeador Bidirecional Sênior (Mantém o Contrato do Frontend) ----------
 const snakeReservation = (r: any) => ({
   reserva_id: r.id,
   numero_reserva: r.numeroReserva,
   numero_reserva_ota: r.numeroReservaOta,
-  data_entrada: r.dataEntrada,
-  data_saida: r.dataSaida,
+  data_entrada: r.dataEntrada.toISOString().split('T')[0],
+  data_saida: r.dataSaida.toISOString().split('T')[0],
   origem_reserva_id: r.origemReservaId,
-  origem_reserva_label: 'Meio de Hospedagem', // sempre fixo conforme frontend
+  origem_reserva_label: 'Meio de Hospedagem',
   situacao_reserva_id: r.situacao,
   situacao_reserva_label: situacaoLabel(r.situacao),
   link_precheckin: r.linkPreCheckin,
@@ -38,26 +49,26 @@ const snakeReservation = (r: any) => ({
   pago_em: r.pagoEm ? r.pagoEm.toISOString().slice(0, 10) : null,
   meio_transporte: r.meioTransporte,
   motivo_viagem: r.motivoViagem,
-  createdAt: r.createdAt,
-  updatedAt: r.updatedAt,
-  canceledAt: r.canceledAt,
-  // Converte a lista de hóspedes vinculados
-  hospedes: r.hospedes?.map((h: any) => ({
-    hospede: {
-      hospede_id: h.hoteGuestId,
-      situacao_hospede_id: h.situacao,
-      situacao_hospede: situacaoHospedeLabel(h.situacao),
-      responsavel_quarto: h.responsavel,
-      preCheckinEm: h.preCheckinEm,
-      checkinEm: h.checkinEm,
-      checkoutEm: h.checkoutEm,
-    },
-    pessoa: {
-      nome: h.hoteGuest?.nome,
-      tipo_documento_id: h.hoteGuest?.tipoDocumento ?? 'CPF',
-      numero: h.hoteGuest?.numeroDocumento,
-    },
-  })),
+  // Campos de Auditoria de Usuário entregues ao Frontend
+  criado_por: r.criadoPor || 'Usuario Desconhecido',
+  atualizado_por: r.atualizadoPor || null,
+  createdAt: r.criadoEm,
+  updatedAt: r.atualizadoEm,
+  canceledAt: r.canceladoEm,
+  hospedes: r.hospedes ? r.hospedes.map((h: any) => ({
+      hospede: {
+        hospede_id: h.id, 
+        responsavel_quarto: h.responsavel,
+        situacao_hospede_id: h.situacao,
+        situacao_hospede: situacaoHospedeLabel(h.situacao) 
+      },
+      pessoa: {
+        id: h.hospede?.id,
+        nome: h.hospede?.nome,
+        tipo_documento_id: h.hospede?.tipoDocumento,
+        numero: h.hospede?.numeroDocumento
+      }
+    })) : [],
 });
 
 const snakeHospede = (g: any) => ({
@@ -82,7 +93,7 @@ const situacaoHospedeLabel = (s: string) =>
   ({
     AGUARDANDO_CHECKIN: 'Aguardando Check-in',
     PRECHECKIN_PENDENTE: 'Pré-check-in Pendente',
-    PRECHECKIN_REALIZADO: 'Pré-check-in',
+    PRECHECKIN_REALIZADO: 'Pré-check-in realizado',
     CHECKIN_REALIZADO: 'Check-in realizado',
     CHECKOUT_REALIZADO: 'Check-out realizado',
     NOSHOW: 'No-show',
@@ -98,50 +109,29 @@ const STATUS_VALIDOS_GUEST = [
 // ---------- Controller ----------
 @Controller('reservations')
 export class ReservationsController {
+  private readonly logger = new Logger(ReservationsController.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
+  private parseDateUtc(dateStr: string): Date {
+    return new Date(`${dateStr.split('T')[0]}T00:00:00.000Z`);
+  }
+
   // =================== HÓSPEDE ===================   
+  @Post('buscar-hospede')
+  async buscarHospede(@Body() dto: BuscarHospedeDto) {
+    const docLimpo = dto.numero_documento.replace(/\D/g, '');
 
-@Post('buscar-hospede')
-async buscarHospede(
-  @Body() body: { tipo_documento: string; numero_documento: string },
-) {
-  const { tipo_documento, numero_documento } = body;
-  if (!tipo_documento || !numero_documento) {
-    throw new BadRequestException('tipo_documento e numero_documento são obrigatórios');
-  }
-
-  const docLimpo = numero_documento.replace(/\D/g, '');
-
-  // 1. Buscar primeiro na tabela HoteGuest (específica para reservas)
-  let guest = await this.prisma.hoteGuest.findUnique({
-    where: { numeroDocumento: docLimpo },
-  });
-
-  // 2. Se não encontrou, buscar na tabela Guest (módulo de hóspedes)
-  if (!guest) {
-    const legacyGuest = await this.prisma.guest.findUnique({
-      where: { doc_number: docLimpo },
+    const guest = await this.prisma.hospede.findUnique({
+      where: { numeroDocumento: docLimpo },
     });
-    if (legacyGuest) {
-      // Mapear para o formato esperado pelo frontend
-      return {
-        id: legacyGuest.id,                // ID do Guest original
-        nome: legacyGuest.name,
-        tipo_documento: legacyGuest.doc_type,
-        numero_documento: legacyGuest.doc_number,
-        email: legacyGuest.email,
-        telefone: legacyGuest.phone,
-      };
+
+    if (!guest) {
+      throw new NotFoundException('Nenhum hóspede localizado com o documento informado.');
     }
-  }
 
-  if (!guest) {
-    throw new NotFoundException('Hóspede não encontrado');
+    return snakeHospede(guest);
   }
-
-  return snakeHospede(guest);
-}
 
   // =================== QUARTOS DISPONÍVEIS ===================
   @Get('available-rooms')
@@ -151,20 +141,19 @@ async buscarHospede(
     @Query('exclude_reserva_id') excludeId?: string,
   ) {
     if (!dataEntrada || !dataSaida) {
-      throw new BadRequestException('data_entrada e data_saida são obrigatórios');
+      throw new BadRequestException('As datas de entrada e saída são obrigatórias.');
     }
-    const entrada = new Date(dataEntrada);
-    const saida = new Date(dataSaida);
-    if (saida <= entrada) throw new BadRequestException('Período inválido');
+    const entrada = this.parseDateUtc(dataEntrada);
+    const saida = this.parseDateUtc(dataSaida);
 
-    // Busca todos os quartos cadastrados na tabela Room
-    const todosQuartos = await this.prisma.room.findMany({
-      select: { number: true },
-      orderBy: { number: 'asc' },
+    if (saida <= entrada) throw new BadRequestException('A data de saída deve ser posterior à entrada.');
+
+    const todosQuartos = await this.prisma.quarto.findMany({
+      select: { numero: true },
+      orderBy: { numero: 'asc' },
     });
 
-    // Quartos ocupados no período
-    const ocupados = await this.prisma.reservation.findMany({
+    const ocupados = await this.prisma.reserva.findMany({
       where: {
         situacao: { in: ['CRIADA', 'EM_ANDAMENTO'] },
         dataEntrada: { lt: saida },
@@ -173,17 +162,15 @@ async buscarHospede(
       },
       select: { quarto: true },
     });
+    
     const quartosOcupados = new Set(ocupados.map(o => o.quarto));
 
-    const disponiveis = todosQuartos
-      .filter(q => !quartosOcupados.has(q.number))
-      .map(q => ({ numero: q.number }));
-
-    return disponiveis;
+    return todosQuartos
+      .filter(q => !quartosOcupados.has(q.numero))
+      .map(q => ({ numero: q.numero }));
   }
 
   // =================== RESERVAS ===================
-  // 2. Listar reservas
   @Get()
   async findAll(
     @Query('page') page = 1,
@@ -198,8 +185,9 @@ async buscarHospede(
 
     const where: any = {};
     if (situacao) where.situacao = situacao;
-    if (dataEntrada) where.dataEntrada = { gte: new Date(dataEntrada) };
-    if (dataSaida) where.dataSaida = { lte: new Date(dataSaida) };
+    if (dataEntrada) where.dataEntrada = { gte: this.parseDateUtc(dataEntrada) };
+    if (dataSaida) where.dataSaida = { lte: this.parseDateUtc(dataSaida) };
+    
     if (search) {
       where.OR = [
         { numeroReserva: { contains: search, mode: 'insensitive' } },
@@ -209,14 +197,14 @@ async buscarHospede(
     }
 
     const [reservations, total] = await Promise.all([
-      this.prisma.reservation.findMany({
+      this.prisma.reserva.findMany({
         where,
-        include: { hospedeResponsavel: true, hospedes: { include: { hoteGuest: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: { hospedeResponsavel: true, hospedes: { include: { hospede: true } } },
+        orderBy: { criadoEm: 'desc' },
         skip,
         take,
       }),
-      this.prisma.reservation.count({ where }),
+      this.prisma.reserva.count({ where }),
     ]);
 
     return {
@@ -230,71 +218,32 @@ async buscarHospede(
     };
   }
 
-  // 3. Detalhar reserva
   @Get(':id')
   async findOne(@Param('id') id: string) {
-    const res = await this.prisma.reservation.findUnique({
+    const res = await this.prisma.reserva.findUnique({
       where: { id },
       include: {
         hospedeResponsavel: true,
-        hospedes: { include: { hoteGuest: true } },
+        hospedes: { include: { hospede: true } },
       },
     });
-    if (!res) throw new NotFoundException('Reserva não encontrada');
+    if (!res) throw new NotFoundException('Reserva não encontrada.');
     return snakeReservation(res);
   }
 
-  // 1. Criar reserva
-  @Post()
+@Post()
   async create(
-    @Body()
-    body: {
-      hospede_id?: string;
-      hospede_nome?: string;
-      tipo_documento?: string;
-      numero_documento?: string;
-      data_entrada: string;
-      data_saida: string;
-      quarto: string;
-      meio_transporte: string;
-      motivo_viagem: string;
-      origem_reserva_id?: string;
-      valor_total?: number;
-      forma_pagamento?: string;
-      status_pagamento?: string;
-      pago_em?: string;
-    },
+    @Headers('nome_operador') nomeOperador = 'Sistema', // Captura o nome de quem está logado
+    @Body() dto: CriarReservaDto,
   ) {
-    const {
-      hospede_id,
-      hospede_nome,
-      tipo_documento = 'CPF',
-      numero_documento,
-      data_entrada,
-      data_saida,
-      quarto,
-      meio_transporte,
-      motivo_viagem,
-      origem_reserva_id = 'MEIOHOSPEDAGEM',
-      valor_total,
-      forma_pagamento,
-      status_pagamento = 'pendente',
-      pago_em,
-    } = body;
+    const entrada = this.parseDateUtc(dto.data_entrada);
+    const saida = this.parseDateUtc(dto.data_saida);
 
-    // Validações básicas
-    if (!data_entrada || !data_saida || !quarto || !meio_transporte || !motivo_viagem) {
-      throw new BadRequestException('Campos obrigatórios faltando');
-    }
+    if (saida <= entrada) throw new BadRequestException('A data de saída deve ser posterior à entrada.');
 
-    const entrada = new Date(data_entrada);
-    const saida = new Date(data_saida);
-    if (saida <= entrada) throw new BadRequestException('Data de saída deve ser posterior à entrada');
-
-    // Disponibilidade do quarto
-    const conflito = await this.prisma.reservation.findFirst({
+    const conflito = await this.prisma.reserva.findFirst({
       where: {
-        quarto,
+        quarto: dto.quarto,
         situacao: { in: ['CRIADA', 'EM_ANDAMENTO'] },
         dataEntrada: { lt: saida },
         dataSaida: { gt: entrada },
@@ -302,59 +251,41 @@ async buscarHospede(
     });
     if (conflito) {
       throw new ConflictException(
-        `Quarto ${quarto} já possui reserva no período ${conflito.dataEntrada.toISOString().slice(0,10)} a ${conflito.dataSaida.toISOString().slice(0,10)}`,
+        `O quarto ${dto.quarto} já possui reserva ativa no período de ${conflito.dataEntrada.toISOString().slice(0, 10)} a ${conflito.dataSaida.toISOString().slice(0, 10)}`,
       );
     }
 
-    // Resolver hóspede
- let guestId: string;
-if (hospede_id) {
-  // 1. Tenta em HoteGuest
-  let guest = await this.prisma.hoteGuest.findUnique({ where: { id: hospede_id } });
-  
-  // 2. Se não achou, procura na tabela Guest (legada) e cria HoteGuest correspondente
-  if (!guest) {
-    const legacyGuest = await this.prisma.guest.findUnique({ where: { id: hospede_id } });
-    if (legacyGuest) {
-      // Cria o registro em HoteGuest com os dados do Guest legado
-      guest = await this.prisma.hoteGuest.create({
-        data: {
-          nome: legacyGuest.name,
-          tipoDocumento: legacyGuest.doc_type,
-          numeroDocumento: legacyGuest.doc_number,
-          email: legacyGuest.email,
-          telefone: legacyGuest.phone,
-        },
-      });
-    }
-  }
-  
-  if (!guest) throw new NotFoundException('Hóspede informado não existe');
-  guestId = guest.id;
-} else if (numero_documento) {
-      const docLimpo = numero_documento.replace(/\D/g, '');
-      let guest = await this.prisma.hoteGuest.findUnique({ where: { numeroDocumento: docLimpo } });
+    let targetGuestId = dto.hospede_id;
+
+    if (!targetGuestId && dto.numero_documento) {
+      const docLimpo = dto.numero_documento.replace(/\D/g, '');
+      let guest = await this.prisma.hospede.findUnique({ where: { numeroDocumento: docLimpo } });
+      
       if (!guest) {
-        if (!hospede_nome) throw new BadRequestException('Nome do hóspede é obrigatório para novo cadastro');
-        guest = await this.prisma.hoteGuest.create({
+        if (!dto.hospede_nome) throw new BadRequestException('Nome do hóspede é obrigatório para novo cadastro.');
+        
+        guest = await this.prisma.hospede.create({
           data: {
-            nome: hospede_nome,
-            tipoDocumento: tipo_documento,
+            nome: dto.hospede_nome,
+            tipoDocumento: dto.tipo_documento || 'CPF',
             numeroDocumento: docLimpo,
+            genero: 'NAOINFORMADO', 
+            dataNascimento: new Date('1900-01-01T00:00:00.000Z'), 
+            criadoPor: nomeOperador, // Grava o nome do usuário logado no hóspede se for cadastro novo
           },
         });
       }
-      guestId = guest.id;
-    } else {
-      throw new BadRequestException('Forneça hospede_id ou documento do hóspede');
+      targetGuestId = guest.id;
     }
 
-    // Gerar número da reserva (RES-YYYY-XXXX)
+    if (!targetGuestId) throw new BadRequestException('Forneça o ID ou o número de documento do hóspede.');
+
     const year = new Date().getFullYear();
-    const ultimaReserva = await this.prisma.reservation.findFirst({
+    const ultimaReserva = await this.prisma.reserva.findFirst({
       where: { numeroReserva: { startsWith: `RES-${year}-` } },
       orderBy: { numeroReserva: 'desc' },
     });
+    
     let seq = 1;
     if (ultimaReserva) {
       const match = ultimaReserva.numeroReserva.match(/RES-\d{4}-(\d{4})/);
@@ -362,32 +293,31 @@ if (hospede_id) {
     }
     const numeroReserva = `RES-${year}-${String(seq).padStart(4, '0')}`;
 
-    // Salvar em transação
     const reservation = await this.prisma.$transaction(async (tx) => {
-      const reserva = await tx.reservation.create({
+      const reserva = await tx.reserva.create({
         data: {
           numeroReserva,
           dataEntrada: entrada,
           dataSaida: saida,
-          origemReservaId: origem_reserva_id,
-          quarto,
-          valorTotal: valor_total ?? null,
-          formaPagamento: forma_pagamento,
-          statusPagamento: status_pagamento,
-          pagoEm: status_pagamento === 'pago' && pago_em ? new Date(pago_em) : null,
-          meioTransporte: meio_transporte,
-          motivoViagem: motivo_viagem,
-          hospedeResponsavelId: guestId,
+          origemReservaId: dto.origem_reserva_id || 'MEIOHOSPEDAGEM',
+          quarto: dto.quarto,
+          valorTotal: dto.valor_total ?? null,
+          formaPagamento: dto.forma_pagamento,
+          statusPagamento: dto.status_pagamento || 'pendente',
+          pagoEm: dto.status_pagamento === 'pago' && dto.pago_em ? new Date(dto.pago_em) : null,
+          meioTransporte: dto.meio_transporte,
+          motivoViagem: dto.motivo_viagem,
+          hospedeResponsavelId: targetGuestId!,
           linkPreCheckin: randomUUID(),
+          criadoPor: nomeOperador, // Persiste o nome de quem fez no banco de dados
         },
         include: { hospedeResponsavel: true },
       });
 
-      // Vínculo do responsável
-      await tx.reservationGuest.create({
+      await tx.reservaHospede.create({
         data: {
           reservaId: reserva.id,
-          hoteGuestId: guestId,
+          hospedeId: targetGuestId!,
           situacao: 'AGUARDANDO_CHECKIN',
           responsavel: true,
         },
@@ -396,56 +326,51 @@ if (hospede_id) {
       return reserva;
     });
 
+    this.logger.log(
+      `[AUDITORIA] Ação: CRIAÇÃO_RESERVA | Operador: [${nomeOperador}] | Código: [${reservation.numeroReserva}] | Quarto: [${reservation.quarto}]`
+    );
+
     return snakeReservation(reservation);
   }
 
-  // 4. Atualizar reserva (somente status CRIADA)
-  @Put(':id')
+@Put(':id')
   async update(
-    @Param('id') id: string,
-    @Body()
-    body: {
-      data_entrada?: string;
-      data_saida?: string;
-      quarto?: string;
-      meio_transporte?: string;
-      motivo_viagem?: string;
-      origem_reserva_id?: string;
-      valor_total?: number;
-      forma_pagamento?: string;
-      status_pagamento?: string;
-      pago_em?: string;
-    },
+    @Param('id') id: string, 
+    @Headers('nome_operador') nomeOperador = 'Sistema', // Captura o nome de quem está logado
+    @Body() dto: PatchedUpdateReservaDto
   ) {
-    const reserva = await this.prisma.reservation.findUnique({ where: { id } });
-    if (!reserva) throw new NotFoundException('Reserva não encontrada');
+    const reserva = await this.prisma.reserva.findUnique({ where: { id } });
+    if (!reserva) throw new NotFoundException('Reserva não encontrada.');
     if (reserva.situacao !== 'CRIADA') {
-      throw new BadRequestException('Apenas reservas com status CRIADA podem ser editadas');
+      throw new BadRequestException('Apenas reservas com status CRIADA podem ser editadas.');
     }
 
     const dados: any = {};
-    if (body.data_entrada) dados.dataEntrada = new Date(body.data_entrada);
-    if (body.data_saida) dados.dataSaida = new Date(body.data_saida);
-    if (body.quarto) dados.quarto = body.quarto;
-    if (body.meio_transporte) dados.meioTransporte = body.meio_transporte;
-    if (body.motivo_viagem) dados.motivoViagem = body.motivo_viagem;
-    if (body.origem_reserva_id) dados.origemReservaId = body.origem_reserva_id;
-    if (body.valor_total !== undefined) dados.valorTotal = body.valor_total;
-    if (body.forma_pagamento) dados.formaPagamento = body.forma_pagamento;
-    if (body.status_pagamento) {
-      dados.statusPagamento = body.status_pagamento;
-      if (body.status_pagamento === 'pago' && body.pago_em) {
-        dados.pagoEm = new Date(body.pago_em);
+    if (dto.hospede_id) dados.hospedeResponsavelId = dto.hospede_id;
+    if (dto.data_entrada) dados.dataEntrada = this.parseDateUtc(dto.data_entrada);
+    if (dto.data_saida) dados.dataSaida = this.parseDateUtc(dto.data_saida);
+    if (dto.quarto) dados.quarto = dto.quarto;
+    if (dto.meio_transporte) dados.meioTransporte = dto.meio_transporte;
+    if (dto.motivo_viagem) dados.motivoViagem = dto.motivo_viagem;
+    if (dto.origem_reserva_id) dados.origemReservaId = dto.origem_reserva_id;
+    if (dto.valor_total !== undefined) dados.valorTotal = dto.valor_total;
+    if (dto.forma_pagamento) dados.formaPagamento = dto.forma_pagamento;
+    if (dto.status_pagamento) {
+      dados.statusPagamento = dto.status_pagamento;
+      if (dto.status_pagamento === 'pago' && dto.pago_em) {
+        dados.pagoEm = new Date(dto.pago_em);
       }
     }
 
-    // Revalidar disponibilidade se mudou datas ou quarto
+    // Vincula o nome de quem editou no campo de atualização
+    dados.atualizadoPor = nomeOperador;
+
     const entrada = dados.dataEntrada || reserva.dataEntrada;
     const saida = dados.dataSaida || reserva.dataSaida;
     const quarto = dados.quarto || reserva.quarto;
 
     if (dados.dataEntrada || dados.dataSaida || dados.quarto) {
-      const conflito = await this.prisma.reservation.findFirst({
+      const conflito = await this.prisma.reserva.findFirst({
         where: {
           id: { not: id },
           quarto,
@@ -456,150 +381,135 @@ if (hospede_id) {
       });
       if (conflito) {
         throw new ConflictException(
-          `Quarto ${quarto} já está reservado de ${conflito.dataEntrada.toISOString().slice(0,10)} a ${conflito.dataSaida.toISOString().slice(0,10)}`,
+          `O quarto ${quarto} já está reservado de ${conflito.dataEntrada.toISOString().slice(0, 10)} a ${conflito.dataSaida.toISOString().slice(0, 10)}`,
         );
       }
     }
 
-    const updated = await this.prisma.reservation.update({
+    const updated = await this.prisma.reserva.update({
       where: { id },
       data: dados,
       include: { hospedeResponsavel: true },
     });
 
+    this.logger.log(
+      `[AUDITORIA] Ação: ATUALIZAÇÃO_RESERVA | Operador: [${nomeOperador}] | Código: [${updated.numeroReserva}]`
+    );
+
     return snakeReservation(updated);
   }
 
-  // 5. Cancelar reserva
-  @Patch(':id/cancel')
-  async cancel(@Param('id') id: string) {
-    const reserva = await this.prisma.reservation.findUnique({ where: { id } });
-    if (!reserva) throw new NotFoundException('Reserva não encontrada');
+@Patch(':id/cancel')
+  async cancel(@Param('id') id: string, @Headers('nome_operador') nomeOperador = 'Sistema') {
+    const reserva = await this.prisma.reserva.findUnique({ where: { id } });
+    if (!reserva) throw new NotFoundException('Reserva não encontrada.');
     if (!['CRIADA', 'EM_ANDAMENTO'].includes(reserva.situacao)) {
-      throw new BadRequestException('Reserva não pode ser cancelada no status atual');
+      throw new BadRequestException('Reserva não pode ser cancelada no status operacional atual.');
     }
 
-    const updated = await this.prisma.reservation.update({
+    const updated = await this.prisma.reserva.update({
       where: { id },
-      data: { situacao: 'CANCELADA', canceledAt: new Date() },
+      data: { situacao: 'CANCELADA', canceladoEm: new Date(), atualizadoPor: nomeOperador },
       include: { hospedeResponsavel: true },
     });
+
+    this.logger.warn(
+      `[AUDITORIA] Ação: CANCELAMENTO_RESERVA | Operador: [${nomeOperador}] | Código Reserva: [${reserva.numeroReserva}]`
+    );
+
     return snakeReservation(updated);
   }
 
-  // 6. Pré‑check‑in (gerar/obter link)
-  @Post(':id/pre-checkin')
+  @Post(':id/pre-checkin') // Gerar ou atualizar link de pré-check-in
   async preCheckin(@Param('id') id: string) {
-    const reserva = await this.prisma.reservation.findUnique({ where: { id } });
-    if (!reserva) throw new NotFoundException('Reserva não encontrada');
+    const reserva = await this.prisma.reserva.findUnique({ where: { id } });
+    if (!reserva) throw new NotFoundException('Reserva não encontrada.');
 
     let link = reserva.linkPreCheckin;
     if (!link) {
       link = randomUUID();
-      await this.prisma.reservation.update({
+      await this.prisma.reserva.update({
         where: { id },
         data: { linkPreCheckin: link },
       });
     }
 
-    // Marca responsável como PRECHECKIN_REALIZADO
-    await this.prisma.reservationGuest.updateMany({
+    await this.prisma.reservaHospede.updateMany({
       where: { reservaId: id, responsavel: true },
       data: { situacao: 'PRECHECKIN_REALIZADO', preCheckinEm: new Date() },
     });
 
-    return { link_precheckin: link, mensagem: 'Link de pré-check-in gerado/atualizado com sucesso' };
+    return { link_precheckin: link, mensagem: 'Link de pré-check-in gerado/atualizado com sucesso.' };
   }
 
-  // =================== GERENCIAR HÓSPEDES (GUESTS) ===================
+  // =================== GERENCIAR COMPANHEIROS DE QUARTO ===================
 
-  // Adicionar hóspede à reserva
   @Post(':id/guests')
-  async addGuest(
-    @Param('id') id: string,
-    @Body() body: { hote_guest_id: string },
-  ) {
-    const { hote_guest_id } = body;
-    if (!hote_guest_id) throw new BadRequestException('hote_guest_id obrigatório');
+  async addGuest(@Param('id') id: string, @Body() dto: VincularHospedeDto) {
+    const reserva = await this.prisma.reserva.findUnique({ where: { id } });
+    if (!reserva) throw new NotFoundException('Reserva não encontrada.');
 
-    const reserva = await this.prisma.reservation.findUnique({ where: { id } });
-    if (!reserva) throw new NotFoundException('Reserva não encontrada');
+    const guest = await this.prisma.hospede.findUnique({ where: { id: dto.hote_guest_id } });
+    if (!guest) throw new NotFoundException('Hóspede não encontrado.');
 
-    // Verifica se o hóspede existe
-    const guest = await this.prisma.hoteGuest.findUnique({ where: { id: hote_guest_id } });
-    if (!guest) throw new NotFoundException('Hóspede não encontrado');
-
-    // Verifica se já está vinculado
-    const existente = await this.prisma.reservationGuest.findUnique({
-      where: { reservaId_hoteGuestId: { reservaId: id, hoteGuestId: hote_guest_id } },
+    const existente = await this.prisma.reservaHospede.findFirst({
+      where: { reservaId: id, hospedeId: dto.hote_guest_id },
     });
-    if (existente) throw new ConflictException('Hóspede já está nesta reserva');
+    if (existente) throw new ConflictException('Hóspede já está vinculado a esta reserva.');
 
-    await this.prisma.reservationGuest.create({
+    await this.prisma.reservaHospede.create({
       data: {
         reservaId: id,
-        hoteGuestId: hote_guest_id,
+        hospedeId: dto.hote_guest_id,
         situacao: 'AGUARDANDO_CHECKIN',
         responsavel: false,
       },
     });
 
-    return { message: 'Hóspede adicionado com sucesso' };
+    return { message: 'Acompanhante adicionado com sucesso.' };
   }
 
-  // Remover hóspede da reserva (exceto responsável)
   @Delete(':id/guests/:guestId')
-  async removeGuest(
-    @Param('id') id: string,
-    @Param('guestId') guestId: string,
-  ) {
-    const reserva = await this.prisma.reservation.findUnique({ where: { id } });
-    if (!reserva) throw new NotFoundException('Reserva não encontrada');
-
-    const vinculo = await this.prisma.reservationGuest.findUnique({
-      where: { reservaId_hoteGuestId: { reservaId: id, hoteGuestId: guestId } },
+  async removeGuest(@Param('id') id: string, @Param('guestId') guestId: string) {
+    const vinculo = await this.prisma.reservaHospede.findFirst({
+      where: { reservaId: id, hospedeId: guestId },
     });
-    if (!vinculo) throw new NotFoundException('Hóspede não está vinculado à reserva');
-    if (vinculo.responsavel) throw new BadRequestException('Não é possível remover o hóspede responsável');
+    if (!vinculo) throw new NotFoundException('Hóspede não está vinculado a esta reserva.');
+    if (vinculo.responsavel) throw new BadRequestException('Não é possível remover o hóspede responsável.');
 
-    await this.prisma.reservationGuest.delete({
+    await this.prisma.reservaHospede.delete({
       where: { id: vinculo.id },
     });
-    return { message: 'Hóspede removido com sucesso' };
+    return { message: 'Acompanhante removido com sucesso.' };
   }
 
-  // Atualizar status individual do hóspede (check‑in/check‑out/no‑show)
   @Patch(':id/guests/:guestId/status')
   async updateGuestStatus(
     @Param('id') id: string,
     @Param('guestId') guestId: string,
-    @Body() body: { status: string; data_hora?: string },
+    @Body() dto: StarsStatusHospedeDto,
   ) {
-    const { status, data_hora } = body;
-    if (!status || !STATUS_VALIDOS_GUEST.includes(status)) {
+    if (!STATUS_VALIDOS_GUEST.includes(dto.status)) {
       throw new BadRequestException('Status inválido. Permitidos: ' + STATUS_VALIDOS_GUEST.join(', '));
     }
 
-    const vinculo = await this.prisma.reservationGuest.findUnique({
-      where: { reservaId_hoteGuestId: { reservaId: id, hoteGuestId: guestId } },
+    const vinculo = await this.prisma.reservaHospede.findFirst({
+      where: { reservaId: id, hospedeId: guestId },
     });
-    if (!vinculo) throw new NotFoundException('Hóspede não vinculado à reserva');
+    if (!vinculo) throw new NotFoundException('Hóspede não está vinculado a esta acomodação.');
 
-    const dataAtualizacao: any = {};
-    dataAtualizacao.situacao = status;
-    if (status === 'CHECKIN_REALIZADO') {
-      dataAtualizacao.checkinEm = data_hora ? new Date(data_hora) : new Date();
-    } else if (status === 'CHECKOUT_REALIZADO') {
-      dataAtualizacao.checkoutEm = data_hora ? new Date(data_hora) : new Date();
-    } else if (status === 'NOSHOW') {
-      dataAtualizacao.noShowEm = data_hora ? new Date(data_hora) : new Date();
-    }
+    const dataByStatus: any = { situacao: dto.status };
+    const timestamp = dto.data_hora ? new Date(dto.data_hora) : new Date();
 
-    await this.prisma.reservationGuest.update({
+    if (dto.status === 'CHECKIN_REALIZADO') dataByStatus.checkinEm = timestamp;
+    else if (dto.status === 'CHECKOUT_REALIZADO') dataByStatus.checkoutEm = timestamp;
+    else if (dto.status === 'NOSHOW') dataByStatus.noShowEm = timestamp;
+
+    await this.prisma.reservaHospede.update({
       where: { id: vinculo.id },
-      data: dataAtualizacao,
+      data: dataByStatus,
     });
 
-    return { message: `Status do hóspede atualizado para ${status}` };
+    return { message: `Status operacional do hóspede atualizado para ${dto.status}` };
   }
 }

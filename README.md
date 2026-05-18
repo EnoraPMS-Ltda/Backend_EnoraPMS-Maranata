@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://i.pinimg.com/736x/4b/b8/12/4bb812044edf1d1bd3f2d2cd696ccb2a.jpg" width="120" alt="EnoraPMS Logo" /></a>
+  <a href="https://i.pinimg.com/736x/4b/b8/12/4bb812044edf1d1bd3f2d2cd696ccb2a.jpg" width="120" alt="EnoraPMS Logo"></a>
 </p>
 
 [circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
@@ -39,7 +39,7 @@ DATABASE_URL="postgresql://postgres:admin123@localhost:5432/ENR-EnoraPMS"
 
 # Configurações do JWT
 JWT_SECRET=colocar_um_segredo_super_forte_muito_grande_e_complexo_123
-JWT_EXPIRES_IN=12h
+JWT_EXPIRES_IN=8h
 ```
 Ou execute esse comando na raiz do projeto:
 ```bash
@@ -47,7 +47,7 @@ cp .env.example .env
 ```
 
 ## 3 - Criar banco de Dados Prisma
-Execute esse comando na raiz do projeto para criar as tabelas:
+Execute esse comando na raiz do projeto para criar as tabelas e cria os quartos automaticamente:
 ```bash
 npx prisma migrate dev --name init
 ```
@@ -58,17 +58,11 @@ npx prisma migrate dev --name init
 cd test
 npx ts-node Criar_Usuario.ts
 # Se nehum erro for exibido usuario criado
-# clara.maria@maranata.com
+# clara.maria@hotelmaranatampu.com.br
 # 123456
 ```
 
-## 5 - Comando para criar os quartos
-Executar esse comando no banco de dados:
-```bash
-INSERT INTO "Room" ("number") VALUES ('01'), ('02'), ('03'), ('04'), ('05'), ('06'), ('07'), ('08'), ('09'), ('10'), ('11'), ('12'), ('13'), ('14'), ('15'), ('16'), ('17'), ('18'), ('19'), ('20'), ('21'), ('22'), ('23'), ('24'), ('25'), ('26'), ('27'), ('28'), ('29'), ('30'), ('31'), ('32'), ('33');
-```
-
-## 6 - Compilar e executar o projeto
+## 5 - Compilar e executar o projeto
 Execute um desses comandos para iniciar o projeto
 ```bash
 # Melhor - Modo de Vigia de Ficheiros

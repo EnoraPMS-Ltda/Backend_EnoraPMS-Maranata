@@ -1,3 +1,7 @@
+// ============================================================
+// Configuração do Prisma Client
+// ============================================================
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,78 +11,26 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Enum para centralizar os níveis de acesso
-enum Role {
-  ADMIN         // Administrador
-  MANAGER       // Gerência
-  IT_SUPPORT    // TI (Suporte)
-  COLLABORATOR  // Colaborador
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Perfil {
+  ADMINISTRADOR  // Antigo ADMIN
+  GERENTE        // Antigo MANAGER
+  SUPORTE_TI     // Antigo IT_SUPPORT
+  COLABORADOR    // Antigo COLLABORATOR
 }
 
-model User {
-  id       Int    @id @default(autoincrement())
-  name     String
-  email    String @unique
-  password String
-  role     Role   @default(COLLABORATOR) // Substituindo String por Enum
+enum SituacaoQuarto {
+  LIVRE
+  MANUTENCAO
+  RESERVADO
+  OCUPADO
+  LIMPEZA
 }
 
-model Room {
-  id       Int          @id @default(autoincrement())
-  number   String       @unique
-  statuses RoomStatus[]
-}
-
-model RoomStatus {
-  id     Int      @id @default(autoincrement())
-  room   Room     @relation(fields: [roomId], references: [id])
-  roomId Int
-  date   DateTime
-  status String
-  @@unique([roomId, date])
-}
-
-// Tabela para armazenar os dados dos hóspedes
-model Guest {
-  id                      String   @id @default(uuid()) @db.Uuid
-  name                    String
-  social_name             String?             // nullable
-  nationality_country     String   @default("BR")
-  gender                  String
-  birth_date              DateTime @db.Date
-  race                    String?
-  disability              String   @default("NAO")
-  disability_type         String?
-
-  doc_type                String   @default("CPF")
-  doc_number              String   @unique
-
-  email                   String?
-  phone                   String?
-
-  residence_country       String   @default("BR")
-  zip                     String?
-  address                 String?
-  number                  String?
-  complement              String?
-  neighborhood            String?
-  city_ibge               String?
-  city_name               String?
-  state                   String?
-  
-  created_by              String?
-  updated_by              String?
-
-  created_at              DateTime @default(now())
-  updated_at              DateTime @updatedAt
-
-  @@index([email])
-  @@index([name])
-  @@index([created_at])
-}
-
-// Enum para situação da reserva
-enum ReservationStatus {
+enum StatusReserva {
   CRIADA
   EM_ANDAMENTO
   CONCLUIDA
@@ -86,8 +38,7 @@ enum ReservationStatus {
   NOSHOW
 }
 
-// Enum para situação do hóspede na reserva
-enum GuestStatus {
+enum StatusHospede {
   AGUARDANDO_CHECKIN
   PRECHECKIN_PENDENTE
   PRECHECKIN_REALIZADO
@@ -96,67 +47,122 @@ enum GuestStatus {
   NOSHOW
 }
 
-// Hóspede (FNRH) - específico para o módulo de reservas
-model HoteGuest {
-  id              String   @id @default(cuid())
-  nome            String
-  tipoDocumento   String   @default("CPF")   // CPF ou PASSAPORTE
-  numeroDocumento String   @unique
-  email           String?
-  telefone        String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+// ============================================================
+// MODELOS
+// ============================================================
 
-  reservasComoResponsavel Reservation[]       @relation("responsavel")
-  reservasVinculadas      ReservationGuest[]
+model Usuario {
+  id           Int    @id @default(autoincrement())
+  nome         String
+  email        String @unique
+  senhaHash    String
+  perfil       Perfil  @default(COLABORADOR)
+
 }
 
-// Reserva
-model Reservation {
-  id              String            @id @default(cuid())
-  numeroReserva   String            @unique
-  numeroReservaOta String?
-  dataEntrada     DateTime          @db.Date
-  dataSaida       DateTime          @db.Date
-  origemReservaId String            @default("MEIOHOSPEDAGEM")
-  situacao        ReservationStatus @default(CRIADA)
-  quarto          String
-  valorTotal      Float?
-  formaPagamento  String?
-  statusPagamento String            @default("pendente")
-  pagoEm          DateTime?         @db.Date
-  meioTransporte  String
-  motivoViagem    String
-  linkPreCheckin  String?
+model Quarto {
+  id         Int            @id @default(autoincrement())
+  numero     String         @unique
+  situacoes  StatusQuarto[]
+}
 
-  hospedeResponsavelId String
-  hospedeResponsavel   HoteGuest @relation("responsavel", fields: [hospedeResponsavelId], references: [id])
-  hospedes             ReservationGuest[]
+model StatusQuarto {
+  id        Int      @id @default(autoincrement())
+  quarto    Quarto   @relation(fields: [quartoId], references: [id])
+  quartoId  Int
+  data      DateTime
+  situacao  SituacaoQuarto   
+  @@unique([quartoId, data])
+}
 
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  canceledAt      DateTime?
+model Hospede {
+  id                String   @id @default(uuid()) @db.Uuid
+  nome              String
+  nomeSocial        String?
+  paisNacionalidade String   @default("BR")
+  genero            String
+  dataNascimento    DateTime @db.Date
+  raca              String?
+  possuiDeficiencia String   @default("NAO")
+  tipoDeficiencia   String?
+
+  tipoDocumento     String   @default("CPF") // LGPD: Dado pessoal sensível. Armazenar com criptografia ou tokenização conforme LGPD.
+  numeroDocumento   String   @unique
+
+  email             String?
+  telefone          String?
+
+  paisResidencia    String   @default("BR")
+  cep               String?
+  logradouro        String?
+  numeroEndereco    String?
+  complemento       String?
+  bairro            String?
+  codigoIbgeCidade  String?
+  nomeCidade        String?
+  estado            String?
+
+  criadoPor         String?
+  atualizadoPor     String?
+
+  criadoEm          DateTime @default(now())
+  atualizadoEm      DateTime @updatedAt
+
+  reservasComoResponsavel Reserva[]        @relation("Responsavel")
+  reservasVinculadas      ReservaHospede[]
+
+  @@index([email])
+  @@index([nome])
+  @@index([criadoEm])
+}
+
+model Reserva {
+  id                  String        @id @default(uuid()) @db.Uuid
+  numeroReserva       String        @unique
+  numeroReservaOta    String?
+  dataEntrada         DateTime      @db.Date
+  dataSaida           DateTime      @db.Date
+  origemReservaId     String        @default("MEIOHOSPEDAGEM")
+  situacao            StatusReserva @default(CRIADA)
+  quarto              String        // @TODO: Transformar em relação com o modelo Quarto futuramente
+  valorTotal          Decimal?      @db.Decimal(10, 2)  // substitui Float? para precisão financeira
+  formaPagamento      String?
+  statusPagamento     String        @default("pendente")
+  pagoEm              DateTime?     @db.Date
+  meioTransporte      String
+  motivoViagem        String
+  linkPreCheckin      String?
+
+  hospedeResponsavelId String @db.Uuid
+  hospedeResponsavel   Hospede        @relation("Responsavel", fields: [hospedeResponsavelId], references: [id])
+  hospedes             ReservaHospede[]
+
+  criadoPor            String?
+  atualizadoPor        String?
+
+  criadoEm            DateTime       @default(now())
+  atualizadoEm        DateTime       @updatedAt
+  canceladoEm         DateTime?
 
   @@index([quarto, situacao, dataEntrada, dataSaida])
   @@index([hospedeResponsavelId])
 }
 
-// Vínculo entre Reserva e Hóspede (acompanhantes/responsável)
-model ReservationGuest {
-  id            String      @id @default(cuid())
-  reservaId     String
-  hoteGuestId   String
-  situacao      GuestStatus @default(AGUARDANDO_CHECKIN)
-  responsavel   Boolean     @default(false)
-  preCheckinEm  DateTime?
-  checkinEm     DateTime?
-  checkoutEm    DateTime?
-  noShowEm      DateTime?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+model ReservaHospede {
+  id           String        @id @default(uuid()) @db.Uuid
+  reservaId    String @db.Uuid
+  hospedeId    String @db.Uuid
+  situacao     StatusHospede @default(AGUARDANDO_CHECKIN)
+  responsavel  Boolean       @default(false)
+  preCheckinEm DateTime?
+  checkinEm    DateTime?
+  checkoutEm   DateTime?
+  noShowEm     DateTime?
+  criadoEm     DateTime      @default(now())
+  atualizadoEm DateTime      @updatedAt
 
-  reserva    Reservation @relation(fields: [reservaId], references: [id], onDelete: Cascade)
-  hoteGuest  HoteGuest   @relation(fields: [hoteGuestId], references: [id])
+  reserva  Reserva  @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+  hospede  Hospede  @relation(fields: [hospedeId], references: [id])
 
-  @@unique([reservaId, hoteGuestId])
+  @@unique([reservaId, hospedeId])
 }

@@ -1,5 +1,6 @@
 import { Controller, Get, Patch, Param, Query, Body } from '@nestjs/common';
 import { RoomsService } from './rooms.service';
+import { UpdateRoomStatusDto } from './room.date.dto';
 
 @Controller('rooms')
 export class RoomsController {
@@ -15,9 +16,9 @@ export class RoomsController {
   @Patch(':number')
   async updateRoom(
     @Param('number') number: string,
-    @Body() body: { status: string; date: string }
+    @Body() body: UpdateRoomStatusDto
   ) {
-    return this.roomsService.updateRoomStatus(number, body.date, body.status);
+    return this.roomsService.updateRoomStatus(number, body.data, body.situacao);
   }
 
   // GET /rooms/reservation-map?start=YYYY-MM-DD

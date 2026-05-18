@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CriarPessoaDto, AtualizarPessoaDto } from './dto';
-import { Prisma, Guest } from '@prisma/client';
+import { Prisma, Hospede } from '@prisma/client';
 
 @Injectable()
 export class GuestsService {
@@ -25,27 +25,29 @@ export class GuestsService {
       throw new BadRequestException('Número do documento inválido');
     }
 
-    // Verifica duplicidade
-    const exists = await this.prisma.guest.findUnique({ where: { doc_number: docNumber } });
+    const exists = await this.prisma.hospede.findUnique({ where: { numeroDocumento: docNumber } });
     if (exists) {
-      throw new ConflictException('CPF/Passaporte já cadastrado');
+      throw new ConflictException('CPF ou Passaporte já encontra-se cadastrado no sistema');
     }
 
     const data = this.mapToCreateData(pessoa, docNumber, cpfSolicitante);
-    const guest = await this.prisma.guest.create({ data });
+    const guest = await this.prisma.hospede.create({ data });
 
-    this.logger.log(`[AUDITORIA] ${cpfSolicitante} criou pessoa ${guest.id}`); // Melhorar para incluir mais detalhes de quem fez ação, o quê foi feito e quando (timestamp já é automático)
+    this.logger.log(
+      `[AUDITORIA] Ação: REGISTRO_HÓSPEDE | Operador: [${cpfSolicitante}] | Status: SUCESSO | ID Gerado: [${guest.id}] | Nome: [${guest.nome}] | Documento: [${guest.tipoDocumento}: ${guest.numeroDocumento}]`
+    );
+
     return { pessoa_id: guest.id };
   }
 
-  async findAll(): Promise<Guest[]> {
-    return this.prisma.guest.findMany({ orderBy: { created_at: 'desc' } });
+  async findAll(): Promise<Hospede[]> {
+    return this.prisma.hospede.findMany({ orderBy: { criadoEm: 'desc' } });
   }
 
-  async findOne(id: string): Promise<Guest> {
-    const guest = await this.prisma.guest.findUnique({ where: { id } });
+  async findOne(id: string): Promise<Hospede> {
+    const guest = await this.prisma.hospede.findUnique({ where: { id } });
     if (!guest) {
-      throw new NotFoundException('Hóspede não encontrado');
+      throw new NotFoundException('Hóspede não encontrado no banco de dados');
     }
     return guest;
   }
@@ -53,119 +55,148 @@ export class GuestsService {
   async update(
     id: string,
     dto: AtualizarPessoaDto,
-    cpfSolicitante: string = 'anonimo',
+    cpfSolicitante: string = 'Usuario Desconhecido',
   ): Promise<{ pessoa_id: string }> {
-    // Verifica existência
-    const existing = await this.findOne(id);
+    await this.findOne(id);
     const updateData: any = {};
 
     if (dto.pessoa) {
       const { pessoa } = dto;
 
-      // Se atualiza documento, valida duplicidade
       if (pessoa.documento_id) {
         const newDocNumber = this.sanitizeString(pessoa.documento_id.numero_documento);
         if (!newDocNumber) {
           throw new BadRequestException('Número do documento inválido');
         }
-        const duplicate = await this.prisma.guest.findFirst({
-          where: { doc_number: newDocNumber, NOT: { id } }
+        
+        const duplicate = await this.prisma.hospede.findFirst({
+          where: { numeroDocumento: newDocNumber, NOT: { id } }
         });
         if (duplicate) {
-          throw new ConflictException('CPF/Passaporte já cadastrado');
+          throw new ConflictException('O documento informado já pertence a outro hóspede');
         }
-        updateData.doc_number = newDocNumber;
-        updateData.doc_type = pessoa.documento_id.tipo_documento_id;
+        updateData.numeroDocumento = newDocNumber;
+        updateData.tipoDocumento = pessoa.documento_id.tipo_documento_id;
       }
 
-      // Mapeia outros campos parciais
       this.applyUpdateFields(updateData, pessoa);
     }
 
-    updateData.updated_by = cpfSolicitante;
+    updateData.atualizadoPor = cpfSolicitante;
 
-    const updated = await this.prisma.guest.update({
+    const updated = await this.prisma.hospede.update({
       where: { id },
       data: updateData,
     });
 
-    this.logger.log(`[AUDITORIA] ${cpfSolicitante} atualizou pessoa ${id}`);
+    const propriedadesAlteradas = Object.keys(updateData).filter(key => key !== 'atualizadoPor');
+    this.logger.log(
+      `[AUDITORIA] Ação: ALTERAÇÃO_HÓSPEDE | Operador: [${cpfSolicitante}] | Status: SUCESSO | Registro Alvo: ID [${id}] - Nome: [${updated.nome}] | Propriedades Atualizadas: [${propriedadesAlteradas.join(', ')}]`
+    );
+
     return { pessoa_id: updated.id };
   }
 
   async remove(id: string): Promise<{ message: string }> {
     try {
-      await this.prisma.guest.delete({ where: { id } });
+      const deleted = await this.prisma.hospede.delete({ where: { id } });
+      
+      this.logger.warn(
+        `[AUDITORIA] Ação: EXPURGO_HÓSPEDE | Operador: SYSTEM_CLEANUP | Status: EXECUTADO | Registro Excluído: ID [${id}] - Nome: [${deleted.nome}]`
+      );
+      
       return { message: 'Hóspede removido com sucesso' };
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2025'
       ) {
-        throw new NotFoundException('Hóspede não encontrado');
+        throw new NotFoundException('Hóspede não encontrado para remoção');
       }
       throw error;
     }
   }
 
-  // -------- helpers --------
+  // -------- Camada de Mapeamento (DTO) -> Novo (Schema Prisma) --------
 
-  private mapToCreateData(pessoa: any, docNumber: string, createdBy: string): any {
+  private mapToCreateData(pessoa: any, docNumber: string, createdBy: string): Prisma.HospedeCreateInput {
     return {
-      name: this.sanitizeString(pessoa.nome),
-      social_name: this.sanitizeString(pessoa.nome_social),
-      nationality_country: pessoa.PaisNacionalidade_id || 'BR',
-      gender: pessoa.genero_id,
-      birth_date: new Date(pessoa.data_nascimento),
-      race: pessoa.raca_id || null,
-      disability: pessoa.deficiencia_id || 'NAO',
-      disability_type: pessoa.tipo_deficiencia_id || null,
-      doc_number: docNumber,
-      doc_type: pessoa.documento_id.tipo_documento_id,
-      email: this.sanitizeString(pessoa.contato?.email),
-      phone: this.sanitizeString(pessoa.contato?.telefone),
-      residence_country: pessoa.contato?.PaisResidencia_id || 'BR',
-      zip: this.sanitizeString(pessoa.contato?.cep),
-      address: this.sanitizeString(pessoa.contato?.logradouro),
-      number: this.sanitizeString(pessoa.contato?.numero),
-      complement: this.sanitizeString(pessoa.contato?.complemento),
-      neighborhood: this.sanitizeString(pessoa.contato?.bairro),
-      city_ibge: this.sanitizeString(pessoa.contato?.cidade_id),
-      city_name: this.sanitizeString(pessoa.contato?.cidade_nome), 
-      state: this.sanitizeString(pessoa.contato?.estado_id),
-      created_by: createdBy,
+      nome: this.sanitizeString(pessoa.nome)!,
+      nomeSocial: this.sanitizeNullableString(pessoa.nome_social),
+      paisNacionalidade: pessoa.PaisNacionalidade_id || 'BR',
+      genero: pessoa.genero_id,
+      dataNascimento: new Date(`${pessoa.data_nascimento}T00:00:00.000Z`),
+      raca: pessoa.raca_id || null,
+      possuiDeficiencia: pessoa.deficiencia_id || 'NAO',
+      tipoDeficiencia: pessoa.deficiencia_id === 'NAO' ? null : (pessoa.tipo_deficiencia_id || null),
+      tipoDocumento: pessoa.documento_id.tipo_documento_id,
+      numeroDocumento: docNumber,
+      email: this.sanitizeNullableString(pessoa.contato?.email),
+      telefone: this.sanitizeNullableString(pessoa.contato?.telefone),
+      paisResidencia: pessoa.contato?.PaisResidencia_id || 'BR',
+      cep: this.sanitizeNullableString(pessoa.contato?.cep),
+      logradouro: this.sanitizeNullableString(pessoa.contato?.logradouro),
+      numeroEndereco: this.sanitizeNullableString(pessoa.contato?.numero),
+      complemento: this.sanitizeNullableString(pessoa.contato?.complemento),
+      bairro: this.sanitizeNullableString(pessoa.contato?.bairro),
+      codigoIbgeCidade: this.sanitizeNullableString(pessoa.contato?.cidade_id),
+      nomeCidade: this.sanitizeNullableString(pessoa.contato?.cidade_nome), 
+      estado: this.sanitizeNullableString(pessoa.contato?.estado_id),
+      criadoPor: createdBy,
     };
   }
 
   private applyUpdateFields(data: any, pessoa: any) {
-    if (pessoa.nome !== undefined) data.name = this.sanitizeString(pessoa.nome);
-    if (pessoa.nome_social !== undefined) data.social_name = this.sanitizeString(pessoa.nome_social);
-    if (pessoa.PaisNacionalidade_id !== undefined) data.nationality_country = pessoa.PaisNacionalidade_id;
-    if (pessoa.genero_id !== undefined) data.gender = pessoa.genero_id;
-    if (pessoa.data_nascimento !== undefined) data.birth_date = new Date(pessoa.data_nascimento);
-    if (pessoa.raca_id !== undefined) data.race = pessoa.raca_id;
-    if (pessoa.deficiencia_id !== undefined) data.disability = pessoa.deficiencia_id;
-    if (pessoa.tipo_deficiencia_id !== undefined) data.disability_type = pessoa.tipo_deficiencia_id;
+    if (pessoa.nome !== undefined) data.nome = this.sanitizeString(pessoa.nome);
+    
+    // CORREÇÃO: Campos anuláveis passam pelo novo higienizador (Vazio vira NULL)
+    if (pessoa.nome_social !== undefined) data.nomeSocial = this.sanitizeNullableString(pessoa.nome_social);
+    if (pessoa.PaisNacionalidade_id !== undefined) data.paisNacionalidade = pessoa.PaisNacionalidade_id;
+    if (pessoa.genero_id !== undefined) data.genero = pessoa.genero_id;
+    if (pessoa.data_nascimento !== undefined) data.dataNascimento = new Date(`${pessoa.data_nascimento}T00:00:00.000Z`);
+    if (pessoa.raca_id !== undefined) data.raca = this.sanitizeNullableString(pessoa.raca_id);
+    
+    // CORREÇÃO DINÂMICA: Se mudar deficiência para 'NAO', limpa obrigatoriamente o tipoDeficiencia
+    if (pessoa.deficiencia_id !== undefined) {
+      data.possuiDeficiencia = pessoa.deficiencia_id;
+      if (pessoa.deficiencia_id === 'NAO') {
+        data.tipoDeficiencia = null;
+      }
+    }
+    
+    // Só processa a alteração de texto do tipo de deficiência se não foi limpo pela regra de cima
+    if (pessoa.tipo_deficiencia_id !== undefined && data.tipoDeficiencia !== null) {
+      data.tipoDeficiencia = this.sanitizeNullableString(pessoa.tipo_deficiencia_id);
+    }
 
     if (pessoa.contato) {
       const c = pessoa.contato;
-      if (c.email !== undefined) data.email = this.sanitizeString(c.email);
-      if (c.telefone !== undefined) data.phone = this.sanitizeString(c.telefone);
-      if (c.PaisResidencia_id !== undefined) data.residence_country = c.PaisResidencia_id;
-      if (c.cep !== undefined) data.zip = this.sanitizeString(c.cep);
-      if (c.logradouro !== undefined) data.address = this.sanitizeString(c.logradouro);
-      if (c.numero !== undefined) data.number = this.sanitizeString(c.numero);
-      if (c.complemento !== undefined) data.complement = this.sanitizeString(c.complemento);
-      if (c.bairro !== undefined) data.neighborhood = this.sanitizeString(c.bairro);
-      if (c.cidade_id !== undefined) data.city_ibge = this.sanitizeString(c.cidade_id);
-      if (c.cidade_nome !== undefined) data.city_name = this.sanitizeString(c.cidade_nome);
-      if (c.estado_id !== undefined) data.state = this.sanitizeString(c.estado_id);
+      if (c.email !== undefined) data.email = this.sanitizeNullableString(c.email);
+      if (c.telefone !== undefined) data.telefone = this.sanitizeNullableString(c.telefone);
+      if (c.PaisResidencia_id !== undefined) data.paisResidencia = c.PaisResidencia_id;
+      if (c.cep !== undefined) data.cep = this.sanitizeNullableString(c.cep);
+      if (c.logradouro !== undefined) data.logradouro = this.sanitizeNullableString(c.logradouro);
+      if (c.numero !== undefined) data.numeroEndereco = this.sanitizeNullableString(c.numero);
+      if (c.complemento !== undefined) data.complemento = this.sanitizeNullableString(c.complemento);
+      if (c.bairro !== undefined) data.bairro = this.sanitizeNullableString(c.bairro);
+      if (c.cidade_id !== undefined) data.codigoIbgeCidade = this.sanitizeNullableString(c.cidade_id);
+      if (c.cidade_nome !== undefined) data.nomeCidade = this.sanitizeNullableString(c.cidade_nome);
+      if (c.estado_id !== undefined) data.estado = this.sanitizeNullableString(c.estado_id);
     }
   }
 
+  // Higienizador obrigatório para campos NÃO opcionais (mantém comportamento original)
   private sanitizeString(value?: string): string | undefined {
     if (value === null || value === undefined) return undefined;
     const str = value.trim();
     return str || undefined;
+  }
+
+  // NOVO MÉTODOS AUXILIAR: Transforma strings vazias vindas do formulário limpo em NULL para o Prisma expurgar do Banco
+  private sanitizeNullableString(value?: string | null): string | null | undefined {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    const str = value.trim();
+    return str || null;
   }
 }

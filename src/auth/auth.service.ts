@@ -12,7 +12,7 @@ export class AuthService {
 
   async login(email: string, password: string) {
     // 1. Busca o usuário no banco
-    const user = await this.prisma.user.findUnique({
+    const user = await this.prisma.usuario.findUnique({
       where: { email },
     });
 
@@ -20,7 +20,7 @@ export class AuthService {
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    const isPasswordValid = await argon2.verify(user.password, password);
+    const isPasswordValid = await argon2.verify(user.senhaHash, password);
 
     if (!isPasswordValid) {
       throw new UnauthorizedException('Credenciais inválidas');
@@ -28,15 +28,15 @@ export class AuthService {
 
     const tokenPayload = {
       sub: user.id, 
-      role: user.role,
+      role: user.perfil,
     };
 
     return {
       user: {
         id: user.id,
         email: user.email,
-        name: user.name,
-        role: user.role,
+        name: user.nome,
+        role: user.perfil,
       },
       access_token: this.jwtService.sign(tokenPayload),
     };

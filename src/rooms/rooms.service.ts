@@ -1,117 +1,132 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SituacaoQuarto } from '@prisma/client';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+
+// Ativa o modo UTC restrito
+dayjs.extend(utc);
 
 @Injectable()
 export class RoomsService {
   constructor(private prisma: PrismaService) {}
 
+  // 1. Correção do Timezone: Strict UTC
   private parseDateUtc(date: string): Date {
-    // Espera YYYY-MM-DD. Normaliza para UTC 00:00:00.000Z para evitar problemas de timezone.
-    // Se vier outro formato, delega para Date.
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return new Date(`${date}T00:00:00.000Z`);
-    return new Date(date);
+    const parsedDate = dayjs.utc(date);
+
+    const apenasData = date.split('T')[0];
+
+    if (!parsedDate.isValid()) {
+      throw new BadRequestException('Data fornecida é inválida.');
+    }
+    // Força a data para 00:00:00.000Z
+    return new Date(`${apenasData}T00:00:00.000Z`);
   }
 
-  // Buscar todos os quartos com status efetivo de uma data específica
-  // (último status com data <= a data pedida)
   async getRoomsByDate(date: string) {
     const targetDate = this.parseDateUtc(date);
 
-    const rooms = await this.prisma.room.findMany({
+    return this.prisma.quarto.findMany({
       include: {
-        statuses: {
-          where: {
-            date: { lte: targetDate }
-          },
-          orderBy: { date: 'desc' },
-          take: 1
-        }
+        situacoes: {
+          where: { data: { lte: targetDate } },
+          orderBy: { data: 'desc' },
+          take: 1,
+        },
       },
-      orderBy: { number: 'asc' }
+      orderBy: { numero: 'asc' },
     });
-
-    return rooms;
   }
 
-  // Atualizar o status de um quarto em uma data
-  // Regra: este status passa a valer a partir desta data em diante (o que agora será refletido ao buscar "último <= data")
-  async updateRoomStatus(roomNumber: string, date: string, status: string) {
-    const room = await this.prisma.room.findUnique({ where: { number: roomNumber } });
-    if (!room) throw new Error('Room not found');
+async updateRoomStatus(numeroQuarto: string, date: string, situacao: SituacaoQuarto) { // Tipado com Enum
+    const room = await this.prisma.quarto.findUnique({ where: { numero: numeroQuarto } });
+    if (!room) throw new BadRequestException('Quarto não encontrado');
 
     const targetDate = this.parseDateUtc(date);
 
-    const existingStatus = await this.prisma.roomStatus.findUnique({
-      where: { roomId_date: { roomId: room.id, date: targetDate } }
+    // 1. O ROLO COMPRESSOR INTELIGENTE (Atualizado com Enums em Maiúsculo)
+    await this.prisma.statusQuarto.deleteMany({
+      where: {
+        quartoId: room.id,
+        data: { gt: targetDate },
+        situacao: { notIn: [SituacaoQuarto.RESERVADO, SituacaoQuarto.OCUPADO] }// Garante segurança contra deleção de reservas
+      },
+    });
+
+    // 2. Cria ou Atualiza o status da data selecionada
+    const existingStatus = await this.prisma.statusQuarto.findUnique({
+      where: { quartoId_data: { quartoId: room.id, data: targetDate } },
     });
 
     if (existingStatus) {
-      return this.prisma.roomStatus.update({
+      return this.prisma.statusQuarto.update({
         where: { id: existingStatus.id },
-        data: { status }
+        data: { situacao }, 
       });
     }
 
-    return this.prisma.roomStatus.create({
-      data: { roomId: room.id, date: targetDate, status }
+    return this.prisma.statusQuarto.create({
+      data: { quartoId: room.id, data: targetDate, situacao },
     });
   }
 
-  // Montar mapa de reservas (status efetivo) de 7 dias a partir de uma data
+  // 2. Correção de Memória: Raw SQL + Window Function
   async getReservationMap(start: string) {
-    const startDateUtc = this.parseDateUtc(start);
+    const startDate = this.parseDateUtc(start);
+    const endDate = dayjs.utc(startDate).add(6, 'day').toDate();
 
-    const days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(startDateUtc);
-      d.setUTCDate(d.getUTCDate() + i);
-      return {
-        date: d,
-        iso: d.toISOString().split('T')[0]
-      };
-    });
+    // O PostgreSQL faz o trabalho pesado: cruza todos os quartos com os 7 dias,
+    // e usa ROW_NUMBER para pegar exatamente a última situação válida de cada dia.
+    const rawResults = await this.prisma.$queryRaw<
+      Array<{ numero: string; dia: Date; situacao: string }>
+    >`
+      WITH Dias AS (
+        SELECT generate_series(
+          ${startDate}::date::timestamp,
+          ${endDate}::date::timestamp,
+          '1 day'::interval
+        ) AS dia
+      ),
+      Base AS (
+        SELECT
+          q.numero,
+          d.dia,
+          sq.situacao,
+          ROW_NUMBER() OVER(PARTITION BY q.id, d.dia ORDER BY sq.data DESC) as rn
+        FROM "Quarto" q
+        CROSS JOIN Dias d
+        LEFT JOIN "StatusQuarto" sq
+          ON sq."quartoId" = q.id AND sq.data <= d.dia
+      )
+      SELECT
+        numero,
+        dia,
+        COALESCE(situacao, 'LIVRE') as situacao
+      FROM Base
+      WHERE rn = 1
+      ORDER BY numero ASC, dia ASC;
+    `;
 
-    const endDate = days[days.length - 1]?.date ?? startDateUtc;
+    if (!rawResults || rawResults.length === 0) return [];
 
-    const rooms = await this.prisma.room.findMany({
-      select: { id: true, number: true },
-      orderBy: { number: 'asc' }
-    });
+    // Reagrupa o resultado plano do SQL para a estrutura JSON esperada pelo Frontend
+    const mapa = new Map<string, Record<string, string>>();
 
-    if (rooms.length === 0) return [];
-
-    const roomIds = rooms.map((r) => r.id);
-
-    // Busca todos os status até o fim do período para então calcular o "último <= dia" em memória
-    const statuses = await this.prisma.roomStatus.findMany({
-      where: {
-        roomId: { in: roomIds },
-        date: { lte: endDate }
-      },
-      orderBy: [{ roomId: 'asc' }, { date: 'asc' }]
-    });
-
-    const statusesByRoomId = new Map<number, { date: Date; status: string }[]>();
-    for (const st of statuses) {
-      const list = statusesByRoomId.get(st.roomId) ?? [];
-      list.push({ date: st.date, status: st.status });
-      statusesByRoomId.set(st.roomId, list);
+    for (const row of rawResults) {
+      const isoDate = dayjs.utc(row.dia).format('YYYY-MM-DD');
+      
+      if (!mapa.has(row.numero)) {
+        mapa.set(row.numero, {});
+      }
+      
+      mapa.get(row.numero)![isoDate] = row.situacao;
     }
 
-    return rooms.map((room) => {
-      const availability: Record<string, string> = {};
-
-      const roomStatuses = statusesByRoomId.get(room.id) ?? [];
-      let pointer = -1;
-
-      for (const day of days) {
-        while (pointer + 1 < roomStatuses.length && roomStatuses[pointer + 1].date <= day.date) {
-          pointer++;
-        }
-
-        availability[day.iso] = pointer >= 0 ? roomStatuses[pointer].status : 'free';
-      }
-
-      return { room: room.number, availability };
-    });
+    // Retorna no formato exato que o seu React consome
+    return Array.from(mapa.entries()).map(([room, availability]) => ({
+      room,
+      availability,
+    }));
   }
 }
