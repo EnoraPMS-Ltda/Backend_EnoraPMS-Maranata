@@ -40,7 +40,7 @@ async function bootstrap() {
     transform: true,
   })); 
 
-  app.setGlobalPrefix('api/v1'); // Prefixo global
+  app.setGlobalPrefix('v1'); // Prefixo global
 
   app.enableCors({
     origin: true, //"http://localhost:5173", // Abrir para origens especificas
