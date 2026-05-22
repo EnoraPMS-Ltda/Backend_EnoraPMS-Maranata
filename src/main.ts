@@ -43,12 +43,19 @@ async function bootstrap() {
   app.setGlobalPrefix('v1'); 
 
   // Configuração do CORS
-  app.enableCors({
-    origin: true, // Permite qualquer origem dinamicamente (ótimo para testes)
-    credentials: true,
-    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    allowedHeaders: 'Content-Type, Accept, Authorization',
-  });
+app.enableCors({
+  origin: [
+    'https://enorapms.hotelmaranatampu.com.br',
+    'http://localhost:5173',
+    'http://localhost:5500',
+    'http://127.0.0.1:5500'
+  ],
+  methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS', // Certifique-se de incluir OPTIONS aqui
+  credentials: true,
+  allowedHeaders: 'Content-Type, Accept, Authorization, X-Requested-With',
+  preflightContinue: false,
+  optionsSuccessStatus: 204, // Responde requisições OPTIONS com status 204 (sem conteúdo)
+});
 
   // 🚨 CORREÇÃO: A Railway define a porta dinamicamente através da variável de ambiente PORT.
   // Se deixar fixo em 3000, o deploy pode dar erro de "Health Check".
