@@ -5,10 +5,14 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module'; // ← Módulo Prisma
 import { AuthModule } from './auth/auth.module'; // ← Módulo de autenticação
-import { RoomsModule } from './rooms/rooms.module'; // ← Módulo de quartos
 import { GuestsModule } from './guests/guests.module'; // ← Adicionar
 import { ReservationsModule } from './reservations/reservation.module'; // ← Módulo de reservas
 import { CheckModule } from './check/check.module'; // ← Módulo de check-in/check-out
+import { CompaniesModule } from './companies/companies.module'; // ← Módulo de empresas
+import { MaintenanceModule } from './maintenance/maintenance.module'; // ← Módulo de manutenção
+import { HousekeepingModule } from './housekeeping/housekeeping.module'; // ← Módulo de governança
+import { FinancialModule } from './financial/financial.module'; // ← Módulo financeiro
+// import { RoomsModule } from './rooms/rooms.module'; // ← Módulo de quartos
 
 @Module({
   imports: [
@@ -21,10 +25,14 @@ import { CheckModule } from './check/check.module'; // ← Módulo de check-in/c
     }]),
     PrismaModule,    // ← Módulo global do Prisma
     AuthModule,
-    RoomsModule,
     GuestsModule,
     ReservationsModule,
     CheckModule,
+    CompaniesModule,
+    MaintenanceModule,
+    HousekeepingModule,
+    FinancialModule,
+    // RoomsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

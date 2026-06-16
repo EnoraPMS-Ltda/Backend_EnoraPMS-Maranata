@@ -1,6 +1,7 @@
-import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Req } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { RegisterDto } from './auth.register.dto'; // Importe o novo DTO
+import { RegisterDto } from './auth.register.dto';
+import type { Request } from 'express';
 
 @Controller('auth')
 export class AuthController {
@@ -8,12 +9,19 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  login(@Body() loginDto: any) {
-    return this.authService.login(loginDto.email, loginDto.senha);
+  login(@Body() loginDto: any, @Req() req: Request) {
+    // Captura o IP (trata casos onde a API está atrás de um proxy/load balancer)
+    const ip = (req.headers['x-forwarded-for'] as string) || req.ip || req.socket.remoteAddress || 'IP_DESCONHECIDO';
+    
+    // Captura o dispositivo/navegador
+    const userAgent = req.headers['user-agent'] || 'DESCONHECIDO';
+
+    // Repassa para o serviço auditar e autenticar
+    return this.authService.login(loginDto.email, loginDto.senha, ip, userAgent);
   }
 
   @Post('register')
-  @HttpCode(HttpStatus.CREATED) // Retorna 201 Created para criação
+  @HttpCode(HttpStatus.CREATED)
   register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);
   }

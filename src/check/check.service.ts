@@ -13,105 +13,72 @@ export class CheckService {
 
   constructor(private prisma: PrismaService) {}
 
-  // ----------------------------------------------------------
-  // Transições de status auditadas e acopladas ao Schema
-  // ----------------------------------------------------------
+  // Busca o nome real do operador para auditoria
+  private async getOperadorNome(operadorId: number): Promise<string> {
+    const op = await this.prisma.usuario.findUnique({ where: { id: operadorId }, select: { nome: true } });
+    return op ? op.nome : 'Sistema';
+  }
 
-  async preCheckin(hospedeId: string, operador: string = 'Usuario Desconecido') {
+  async preCheckin(hospedeId: string, operadorId: number) {
     const guest = await this.findReservationGuestOrFail(hospedeId);
+    const nomeOperador = await this.getOperadorNome(operadorId);
 
-    if (guest.situacao === StatusHospede.PRECHECKIN_REALIZADO) {
-      throw new BadRequestException('Pré-check-in já realizado.');
-    }
-    if (
-      guest.situacao !== StatusHospede.AGUARDANDO_CHECKIN &&
-      guest.situacao !== StatusHospede.PRECHECKIN_PENDENTE
-    ) {
-      throw new BadRequestException(
-        'Pré-check-in não permitido no status atual.',
-      );
+    if (guest.situacao === StatusHospede.PRECHECKIN_REALIZADO) throw new BadRequestException('Pré-check-in já realizado.');
+    
+    if (guest.situacao !== StatusHospede.AGUARDANDO_CHECKIN && guest.situacao !== StatusHospede.PRECHECKIN_PENDENTE) {
+      throw new BadRequestException('Pré-check-in não permitido no status atual.');
     }
 
     const updated = await this.prisma.reservaHospede.update({
       where: { id: hospedeId },
-      data: {
-        situacao: StatusHospede.PRECHECKIN_REALIZADO,
-        preCheckinEm: new Date(),
-      },
+      data: { situacao: StatusHospede.PRECHECKIN_REALIZADO, preCheckinEm: new Date() },
       include: this.guestInclude(),
     });
 
-    this.logger.log(
-      `[AUDITORIA] Ação: PRÉ_CHECKIN | Operador: [${operador}] | Status: SUCESSO | Reserva: [${updated.reserva.numeroReserva}] | Hóspede: [${updated.hospede.nome}]`,
-    );
+    this.logger.log(`[AUDITORIA] Ação: PRÉ_CHECKIN | Operador: [${nomeOperador}] | Reserva: [${updated.reserva.numeroReserva}] | Hóspede: [${updated.hospede.nome}]`);
 
     await this.avaliarSituacaoReserva(updated.reservaId);
     return updated;
   }
 
-  async checkin(hospedeId: string, operador: string = 'Usuario Desconhecido') {
+  async checkin(hospedeId: string, operadorId: number) {
     const guest = await this.findReservationGuestOrFail(hospedeId);
+    const nomeOperador = await this.getOperadorNome(operadorId);
 
-    if (guest.situacao === StatusHospede.CHECKIN_REALIZADO) {
-      throw new BadRequestException('Check-in já foi realizado.');
-    }
-    if (
-      guest.situacao !== StatusHospede.PRECHECKIN_PENDENTE &&
-      guest.situacao !== StatusHospede.PRECHECKIN_REALIZADO &&
-      guest.situacao !== StatusHospede.AGUARDANDO_CHECKIN 
-    ) {
-      throw new BadRequestException(
-        'Check-in não permitido no status atual.',
-      );
-    } 
-
+    if (guest.situacao === StatusHospede.CHECKIN_REALIZADO) throw new BadRequestException('Check-in já foi realizado.');
+    
     const updated = await this.prisma.reservaHospede.update({
       where: { id: hospedeId },
-      data: {
-        situacao: StatusHospede.CHECKIN_REALIZADO,
-        checkinEm: new Date(),
-      },
+      data: { situacao: StatusHospede.CHECKIN_REALIZADO, checkinEm: new Date() },
       include: this.guestInclude(),
     });
 
-    this.logger.log(
-      `[AUDITORIA] Ação: CHECKIN_EFETUADO | Operador: [${operador}] | Status: SUCESSO | Quarto: [${updated.reserva.quarto}] | Hóspede: [${updated.hospede.nome}]`,
-    );
+    this.logger.log(`[AUDITORIA] Ação: CHECKIN | Operador: [${nomeOperador}] | Reserva: [${updated.reserva.numeroReserva}] | Hóspede: [${updated.hospede.nome}]`);
+    
+    await this.avaliarSituacaoReserva(updated.reservaId);
+    return updated;
+  }
+
+  async checkout(hospedeId: string, operadorId: number) {
+    const guest = await this.findReservationGuestOrFail(hospedeId);
+    const nomeOperador = await this.getOperadorNome(operadorId);
+
+    if (guest.situacao === StatusHospede.CHECKOUT_REALIZADO) throw new BadRequestException('Check-out já foi realizado.');
+    if (guest.situacao !== StatusHospede.CHECKIN_REALIZADO) throw new BadRequestException('Check-out não permitido sem check-in.');
+
+    const updated = await this.prisma.reservaHospede.update({
+      where: { id: hospedeId },
+      data: { situacao: StatusHospede.CHECKOUT_REALIZADO, checkoutEm: new Date() },
+      include: this.guestInclude(),
+    });
+
+    this.logger.log(`[AUDITORIA] Ação: CHECKOUT | Operador: [${nomeOperador}] | Quarto: [${updated.reserva.quartoId}] | Hóspede: [${updated.hospede.nome}]`);
 
     await this.avaliarSituacaoReserva(updated.reservaId);
     return updated;
   }
 
-  async checkout(hospedeId: string, operador: string = 'Usuario Desconhecido') {
-    const guest = await this.findReservationGuestOrFail(hospedeId);
-
-    if (guest.situacao === StatusHospede.CHECKOUT_REALIZADO) {
-      throw new BadRequestException('Check-out já foi realizado.');
-    }
-    if (guest.situacao !== StatusHospede.CHECKIN_REALIZADO) {
-      throw new BadRequestException(
-        'Check-out não permitido sem check-in.',
-      );
-    }
-
-    const updated = await this.prisma.reservaHospede.update({
-      where: { id: hospedeId },
-      data: {
-        situacao: StatusHospede.CHECKOUT_REALIZADO,
-        checkoutEm: new Date(),
-      },
-      include: this.guestInclude(),
-    });
-
-    this.logger.log(
-      `[AUDITORIA] Ação: CHECKOUT_EFETUADO | Operador: [${operador}] | Status: SUCESSO | Quarto: [${updated.reserva.quarto}] | Hóspede: [${updated.hospede.nome}]`,
-    );
-
-    await this.avaliarSituacaoReserva(updated.reservaId);
-    return updated;
-  }
-
-  async noShow(hospedeId: string, operador: string = 'Usuario Desconecido') {
+  async noShow(hospedeId: string, operador: string = 'Usuario Desconhecido') {
     const guest = await this.findReservationGuestOrFail(hospedeId);
 
     if (guest.situacao === StatusHospede.NOSHOW) {
@@ -211,6 +178,12 @@ export class CheckService {
             StatusHospede.CHECKIN_REALIZADO,
           ],
         },
+        // TRAVA: Ocultar hóspedes caso a reserva pai esteja cancelada
+        reserva: {
+          situacao: {
+            not: StatusReserva.CANCELADA
+          }
+        }
       },
       select: {
         id: true,
@@ -234,14 +207,14 @@ export class CheckService {
 
     const reservasVencidas = await this.prisma.reserva.findMany({
       where: {
-        situacao: StatusReserva.EM_ANDAMENTO,
+        situacao: StatusReserva.EM_ANDAMENTO, // EM_ANDAMENTO já exclui nativamente CANCELADA e CONCLUIDA
         dataSaida: { lt: hoje },
       },
       select: {
         id: true,
         numeroReserva: true,
         dataSaida: true,
-        quarto: true,
+        quarto: { select: { numero: true } },
         statusPagamento: true,
         valorTotal: true,
         hospedes: {
@@ -268,12 +241,12 @@ export class CheckService {
         return {
           reserva_id: reserva.id,
           numero_reserva: reserva.numeroReserva,
-          quarto: reserva.quarto,
+          quarto: reserva.quarto?.numero ?? 'N/D', 
           hospede_responsavel: hospedeResponsavel?.hospede?.nome ?? 'N/D',
           data_saida: reserva.dataSaida.toISOString().slice(0, 10),
           diasAtraso,
           status_pagamento: reserva.statusPagamento,
-          valor_total: reserva.valorTotal ? Number(reserva.valorTotal) : 0, // Converte Decimal do Prisma com segurança
+          valor_total: reserva.valorTotal ? Number(reserva.valorTotal) : 0, 
           pendentesCheckout: pendentes.length,
           totalHospedes: reserva.hospedes.length,
         };
@@ -287,12 +260,18 @@ export class CheckService {
   // ----------------------------------------------------------
 
   private async findReservationGuestOrFail(id: string) {
-    const guest = await this.prisma.reservaHospede.findUnique({
+    const guest = await this.prisma.reservaHospede.findUnique({ 
       where: { id },
+      // TRAVA DE SEGURANÇA: Traz o status da reserva para checagem
+      include: { reserva: { select: { situacao: true } } }
     });
-    if (!guest) {
-      throw new NotFoundException('Hóspede não encontrado na reserva.');
+    
+    if (!guest) throw new NotFoundException('Hóspede não encontrado na reserva.');
+    
+    if (guest.reserva.situacao === StatusReserva.CANCELADA) {
+      throw new BadRequestException('Esta reserva foi cancelada. Não é possível realizar operações nela.');
     }
+    
     return guest;
   }
 
@@ -315,6 +294,9 @@ export class CheckService {
       include: { hospedes: true },
     });
     if (!reservation || reservation.hospedes.length === 0) return;
+    
+    // Ignora avaliação se a reserva já estiver cancelada
+    if (reservation.situacao === StatusReserva.CANCELADA) return;
 
     const todos = reservation.hospedes;
     const todosFinalizados = todos.every(

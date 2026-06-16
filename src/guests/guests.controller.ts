@@ -6,30 +6,30 @@ import {
   Delete,
   Param,
   Body,
-  Headers,
+  UseGuards,
+  Req,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { GuestsService } from './guests.service';
 import { CriarPessoaDto, AtualizarPessoaDto } from './dto';
-import { Hospede } from '@prisma/client'; // Importação do modelo nacionalizado do banco
+import { Hospede } from '@prisma/client';
+import type { Request } from 'express';
+import { AuthGuard } from '@nestjs/passport'; 
 
-/**
- * Controller de Hóspedes (SolimõesPMS)
- * - Rotas REST para CRUD mapeadas em conformidade com o Prisma Schema
- * - Header 'cpf_solicitante' obrigatório em operações de escrita para fins de auditoria
- * - Rate limiting configurado: 10 POST/min, 30 GET/min
- */
 @Controller('guests')
+@UseGuards(AuthGuard('jwt')) 
 export class GuestsController {
   constructor(private readonly guestsService: GuestsService) {}
 
   @Post()
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async create(
-    @Headers('cpf_solicitante') cpfSolicitante: string = 'anonimo',
+    @Req() req: Request,
     @Body() dto: CriarPessoaDto,
   ): Promise<{ pessoa_id: string }> {
-    return this.guestsService.create(dto, cpfSolicitante);
+    // Correção: O cast para 'any' deve ser no 'req' inteiro antes de ler '.user'
+    const operadorId = (req as any).user.sub; 
+    return this.guestsService.create(dto, operadorId);
   }
 
   @Get()
@@ -46,10 +46,11 @@ export class GuestsController {
   @Put(':id')
   async update(
     @Param('id') id: string,
-    @Headers('cpf_solicitante') cpfSolicitante: string = 'anonimo',
+    @Req() req: Request,
     @Body() dto: AtualizarPessoaDto,
   ): Promise<{ pessoa_id: string }> {
-    return this.guestsService.update(id, dto, cpfSolicitante);
+    const operadorId = (req as any).user.sub;
+    return this.guestsService.update(id, dto, operadorId);
   }
 
   @Delete(':id')

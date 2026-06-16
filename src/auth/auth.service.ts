@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/co
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
-import { RegisterDto } from './auth.register.dto'; // DTO que valida o payload de cadastro
+import { RegisterDto } from './auth.register.dto';
 
 @Injectable()
 export class AuthService {
@@ -12,32 +12,38 @@ export class AuthService {
   ) {}
 
   /**
-   * Realiza a autenticação do usuário no sistema
+   * Realiza a autenticação com auditoria militar (Sucessos e Falhas)
    */
-  async login(email: string, password: string) {
+  async login(email: string, password: string, ip: string, userAgent: string) {
     // 1. Busca o usuário no banco
     const user = await this.prisma.usuario.findUnique({
       where: { email },
     });
 
+    // 2. Se o usuário não existir, grava a tentativa de invasão e bloqueia
     if (!user) {
+      await this.registrarLogAcesso(null, email, ip, userAgent, false);
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    // 2. Verifica se a senha confere com o hash do banco
+    // 3. Verifica a senha com Argon2
     const isPasswordValid = await argon2.verify(user.senhaHash, password);
 
+    // 4. Se a senha errar, grava a falha atrelada ao usuário real e bloqueia
     if (!isPasswordValid) {
+      await this.registrarLogAcesso(user.id, email, ip, userAgent, false);
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    // 3. Monta o Payload do JWT (Sub é o ID do usuário)
+    // 5. Autenticação bem-sucedida: Grava o log de sucesso
+    await this.registrarLogAcesso(user.id, email, ip, userAgent, true);
+
+    // 6. Monta o Payload do JWT
     const tokenPayload = {
       sub: user.id, 
       role: user.perfil,
     };
 
-    // 4. Retorna os dados do usuário logado e o token de acesso
     return {
       user: {
         id: user.id,
@@ -50,10 +56,9 @@ export class AuthService {
   }
 
   /**
-   * Registra um novo usuário no sistema do hotel (Via endpoint ou script)
+   * Registra um novo usuário no sistema do hotel
    */
   async register(data: RegisterDto) {
-    // 1. Verifica se o e-mail já está cadastrado para evitar duplicidade
     const emailExists = await this.prisma.usuario.findUnique({
       where: { email: data.email },
     });
@@ -62,25 +67,47 @@ export class AuthService {
       throw new ConflictException('Este e-mail já está cadastrado no sistema.');
     }
 
-    // 2. Faz o hash da senha usando argon2 de forma assíncrona
     const senhaHash = await argon2.hash(data.senha);
 
-    // 3. Cria o registro no banco de dados mapeando para o modelo do Prisma
     const newUser = await this.prisma.usuario.create({
       data: {
         nome: data.nome,
         email: data.email,
         senhaHash,
-        perfil: data.perfil, // Aceita: ADMINISTRADOR, GERENTE, SUPORTE_TI, COLABORADOR
+        perfil: data.perfil,
       },
     });
 
-    // 4. Retorna o usuário criado sem expor o hash da senha por motivos de segurança
     return {
       id: newUser.id,
       nome: newUser.nome,
       email: newUser.email,
       perfil: newUser.perfil,
     };
+  }
+
+  /**
+   * Função privada auxiliar para consolidar a escrita do log de auditoria
+   */
+  private async registrarLogAcesso(
+    usuarioId: number | null, 
+    email: string, 
+    ip: string, 
+    userAgent: string, 
+    tentativa: boolean
+  ) {
+    // Rodamos de forma assíncrona sem travar o event loop principal ('fire and forget' estruturado)
+    this.prisma.logAcesso.create({
+      data: {
+        usuarioId,
+        emailTentado: email,
+        ip,
+        userAgent,
+        tentativa,
+      }
+    }).catch(err => {
+      // Falhas no log não devem derrubar o login, mas devem alertar a infraestrutura
+      console.error('[ERRO CRÍTICO] Falha ao gravar log de acesso:', err);
+    });
   }
 }

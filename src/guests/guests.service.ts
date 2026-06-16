@@ -17,24 +17,26 @@ export class GuestsService {
 
   async create(
     dto: CriarPessoaDto,
-    cpfSolicitante: string = 'anonimo',
+    operadorId: number, // Continuamos recebendo o ID seguro 1
   ): Promise<{ pessoa_id: string }> {
     const { pessoa } = dto;
     const docNumber = this.sanitizeString(pessoa.documento_id.numero_documento);
-    if (!docNumber) {
-      throw new BadRequestException('Número do documento inválido');
-    }
+    if (!docNumber) throw new BadRequestException('Número do documento inválido');
 
     const exists = await this.prisma.hospede.findUnique({ where: { numeroDocumento: docNumber } });
-    if (exists) {
-      throw new ConflictException('CPF ou Passaporte já encontra-se cadastrado no sistema');
-    }
+    if (exists) throw new ConflictException('CPF/Passaporte já cadastrado');
 
-    const data = this.mapToCreateData(pessoa, docNumber, cpfSolicitante);
+    // Mapeia os dados salvando o ID relacional (1) no banco de dados
+    const data = this.mapToCreateData(pessoa, docNumber, operadorId);
     const guest = await this.prisma.hospede.create({ data });
 
+    // BUSCA O NOME REAL NO BANCO PARA O LOG (Ex: "Clara Maria")
+    const operador = await this.prisma.usuario.findUnique({ where: { id: operadorId } });
+    const nomeOperador = operador ? operador.nome : 'Sistema';
+
+    // O Log agora exibe o NOME, mas o banco continua protegido pelo ID
     this.logger.log(
-      `[AUDITORIA] Ação: REGISTRO_HÓSPEDE | Operador: [${cpfSolicitante}] | Status: SUCESSO | ID Gerado: [${guest.id}] | Nome: [${guest.nome}] | Documento: [${guest.tipoDocumento}: ${guest.numeroDocumento}]`
+      `[AUDITORIA] Ação: REGISTRO_HÓSPEDE | Operador: [${nomeOperador}] | Status: SUCESSO | Hóspede: [${guest.nome}]`
     );
 
     return { pessoa_id: guest.id };
@@ -55,7 +57,7 @@ export class GuestsService {
   async update(
     id: string,
     dto: AtualizarPessoaDto,
-    cpfSolicitante: string = 'Usuario Desconhecido',
+    operadorId: number,
   ): Promise<{ pessoa_id: string }> {
     await this.findOne(id);
     const updateData: any = {};
@@ -82,16 +84,20 @@ export class GuestsService {
       this.applyUpdateFields(updateData, pessoa);
     }
 
-    updateData.atualizadoPor = cpfSolicitante;
+    updateData.atualizadoPorId = operadorId; 
 
     const updated = await this.prisma.hospede.update({
       where: { id },
       data: updateData,
     });
 
-    const propriedadesAlteradas = Object.keys(updateData).filter(key => key !== 'atualizadoPor');
+    // BUSCA O NOME REAL NO BANCO PARA O LOG
+    const operador = await this.prisma.usuario.findUnique({ where: { id: operadorId } });
+    const nomeOperador = operador ? operador.nome : 'Sistema';
+
+    const propriedadesAlteradas = Object.keys(updateData).filter(key => key !== 'atualizadoPorId');
     this.logger.log(
-      `[AUDITORIA] Ação: ALTERAÇÃO_HÓSPEDE | Operador: [${cpfSolicitante}] | Status: SUCESSO | Registro Alvo: ID [${id}] - Nome: [${updated.nome}] | Propriedades Atualizadas: [${propriedadesAlteradas.join(', ')}]`
+      `[AUDITORIA] Ação: ALTERAÇÃO_HÓSPEDE | Operador: [${nomeOperador}] | Status: SUCESSO | Hóspede: [${updated.nome}] | Campos: [${propriedadesAlteradas.join(', ')}]`
     );
 
     return { pessoa_id: updated.id };
@@ -119,8 +125,9 @@ export class GuestsService {
 
   // -------- Camada de Mapeamento (DTO) -> Novo (Schema Prisma) --------
 
-  private mapToCreateData(pessoa: any, docNumber: string, createdBy: string): Prisma.HospedeCreateInput {
+  private mapToCreateData(pessoa: any, docNumber: string, operadorId: number): Prisma.HospedeUncheckedCreateInput {
     return {
+      criadoPorId: operadorId,
       nome: this.sanitizeString(pessoa.nome)!,
       nomeSocial: this.sanitizeNullableString(pessoa.nome_social),
       paisNacionalidade: pessoa.PaisNacionalidade_id || 'BR',
@@ -142,21 +149,18 @@ export class GuestsService {
       codigoIbgeCidade: this.sanitizeNullableString(pessoa.contato?.cidade_id),
       nomeCidade: this.sanitizeNullableString(pessoa.contato?.cidade_nome), 
       estado: this.sanitizeNullableString(pessoa.contato?.estado_id),
-      criadoPor: createdBy,
     };
   }
 
   private applyUpdateFields(data: any, pessoa: any) {
     if (pessoa.nome !== undefined) data.nome = this.sanitizeString(pessoa.nome);
     
-    // CORREÇÃO: Campos anuláveis passam pelo novo higienizador (Vazio vira NULL)
     if (pessoa.nome_social !== undefined) data.nomeSocial = this.sanitizeNullableString(pessoa.nome_social);
     if (pessoa.PaisNacionalidade_id !== undefined) data.paisNacionalidade = pessoa.PaisNacionalidade_id;
     if (pessoa.genero_id !== undefined) data.genero = pessoa.genero_id;
     if (pessoa.data_nascimento !== undefined) data.dataNascimento = new Date(`${pessoa.data_nascimento}T00:00:00.000Z`);
     if (pessoa.raca_id !== undefined) data.raca = this.sanitizeNullableString(pessoa.raca_id);
     
-    // CORREÇÃO DINÂMICA: Se mudar deficiência para 'NAO', limpa obrigatoriamente o tipoDeficiencia
     if (pessoa.deficiencia_id !== undefined) {
       data.possuiDeficiencia = pessoa.deficiencia_id;
       if (pessoa.deficiencia_id === 'NAO') {
@@ -164,7 +168,6 @@ export class GuestsService {
       }
     }
     
-    // Só processa a alteração de texto do tipo de deficiência se não foi limpo pela regra de cima
     if (pessoa.tipo_deficiencia_id !== undefined && data.tipoDeficiencia !== null) {
       data.tipoDeficiencia = this.sanitizeNullableString(pessoa.tipo_deficiencia_id);
     }
@@ -185,14 +188,12 @@ export class GuestsService {
     }
   }
 
-  // Higienizador obrigatório para campos NÃO opcionais (mantém comportamento original)
   private sanitizeString(value?: string): string | undefined {
     if (value === null || value === undefined) return undefined;
     const str = value.trim();
     return str || undefined;
   }
 
-  // NOVO MÉTODOS AUXILIAR: Transforma strings vazias vindas do formulário limpo em NULL para o Prisma expurgar do Banco
   private sanitizeNullableString(value?: string | null): string | null | undefined {
     if (value === undefined) return undefined;
     if (value === null) return null;

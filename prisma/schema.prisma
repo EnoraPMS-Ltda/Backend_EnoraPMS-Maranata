@@ -12,14 +12,14 @@ datasource db {
 }
 
 // ============================================================
-// ENUMS
+// ENUMS (PADRONIZAÇÃO E TRAVA DE REGRAS DE NEGÓCIO)
 // ============================================================
 
 enum Perfil {
-  ADMINISTRADOR  // Antigo ADMIN
-  GERENTE        // Antigo MANAGER
-  SUPORTE_TI     // Antigo IT_SUPPORT
-  COLABORADOR    // Antigo COLLABORATOR
+  ADMINISTRADOR
+  GERENTE
+  SUPORTE_TI
+  COLABORADOR
 }
 
 enum SituacaoQuarto {
@@ -47,33 +47,91 @@ enum StatusHospede {
   NOSHOW
 }
 
+enum StatusManutencao {
+  EM_ABERTO
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+enum PrioridadeManutencao {
+  ALTA
+  MEDIA
+  BAIXA
+}
+
+enum TipoTransacao {
+  RECEITA
+  DESPESA
+}
+
+enum StatusGovernanca {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+}
+
 // ============================================================
-// MODELOS
+// MÓDULOS DE SISTEMA E SEGURANÇA
 // ============================================================
 
 model Usuario {
-  id           Int    @id @default(autoincrement())
-  nome         String
-  email        String @unique
-  senhaHash    String
-  perfil       Perfil  @default(COLABORADOR)
+  id        Int    @id @default(autoincrement())
+  nome      String
+  email     String @unique
+  senhaHash String
+  perfil    Perfil @default(COLABORADOR)
 
+  // Rastreabilidade de ações (Auditoria real)
+  hospedesCriados     Hospede[]   @relation("UsuarioCriadorHospede")
+  hospedesAtualizados Hospede[]   @relation("UsuarioAtualizadorHospede")
+  reservasCriadas     Reserva[]   @relation("UsuarioCriadorReserva")
+  reservasAtualizadas Reserva[]   @relation("UsuarioAtualizadorReserva")
+  reservasCanceladas  Reserva[]   @relation("ReservaCancelador")
+  logsAcesso          LogAcesso[]
 }
 
+model LogAcesso {
+  id Int @id @default(autoincrement())
+
+  usuarioId Int? // Opcional: tentativa falha pode usar um e-mail que não existe
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id])
+
+  emailTentado String
+  ip           String
+  userAgent    String?
+  tentativa    Boolean
+
+  criadoEm DateTime @default(now())
+
+  @@index([emailTentado])
+  @@index([criadoEm])
+}
+
+// ============================================================
+// MÓDULO DE QUARTOS
+// ============================================================
+
 model Quarto {
-  id         Int            @id @default(autoincrement())
-  numero     String         @unique
-  situacoes  StatusQuarto[]
+  id                Int            @id @default(autoincrement())
+  numero            String         @unique
+  situacoes         StatusQuarto[]
+  reservas          Reserva[]
+  manutencoes       Manutencao[]
+  tarefasGovernanca Governanca[]
 }
 
 model StatusQuarto {
-  id        Int      @id @default(autoincrement())
-  quarto    Quarto   @relation(fields: [quartoId], references: [id])
-  quartoId  Int
-  data      DateTime
-  situacao  SituacaoQuarto   
-  @@unique([quartoId, data])
+  id       Int            @id @default(autoincrement())
+  quartoId Int
+  quarto   Quarto         @relation(fields: [quartoId], references: [id])
+  situacao SituacaoQuarto
+  criadoEm DateTime       @default(now())
 }
+
+// ============================================================
+// ENTIDADES PRINCIPAIS (HÓSPEDE E RESERVA)
+// ============================================================
 
 model Hospede {
   id                String   @id @default(uuid()) @db.Uuid
@@ -86,30 +144,33 @@ model Hospede {
   possuiDeficiencia String   @default("NAO")
   tipoDeficiencia   String?
 
-  tipoDocumento     String   @default("CPF") // LGPD: Dado pessoal sensível. Armazenar com criptografia ou tokenização conforme LGPD.
-  numeroDocumento   String   @unique
+  tipoDocumento   String @default("CPF")
+  numeroDocumento String @unique
 
-  email             String?
-  telefone          String?
+  email    String?
+  telefone String?
 
-  paisResidencia    String   @default("BR")
-  cep               String?
-  logradouro        String?
-  numeroEndereco    String?
-  complemento       String?
-  bairro            String?
-  codigoIbgeCidade  String?
-  nomeCidade        String?
-  estado            String?
+  paisResidencia   String  @default("BR")
+  cep              String?
+  logradouro       String?
+  numeroEndereco   String?
+  complemento      String?
+  bairro           String?
+  codigoIbgeCidade String?
+  nomeCidade       String?
+  estado           String?
 
-  criadoPor         String?
-  atualizadoPor     String?
+  criadoPorId     Int?
+  criador         Usuario? @relation("UsuarioCriadorHospede", fields: [criadoPorId], references: [id])
+  atualizadoPorId Int?
+  atualizador     Usuario? @relation("UsuarioAtualizadorHospede", fields: [atualizadoPorId], references: [id])
 
-  criadoEm          DateTime @default(now())
-  atualizadoEm      DateTime @updatedAt
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 
   reservasComoResponsavel Reserva[]        @relation("Responsavel")
   reservasVinculadas      ReservaHospede[]
+  vinculosCorporativos    Funcionario[]
 
   @@index([email])
   @@index([nome])
@@ -117,41 +178,56 @@ model Hospede {
 }
 
 model Reserva {
-  id                  String        @id @default(uuid()) @db.Uuid
-  numeroReserva       String        @unique
-  numeroReservaOta    String?
-  dataEntrada         DateTime      @db.Date
-  dataSaida           DateTime      @db.Date
-  origemReservaId     String        @default("MEIOHOSPEDAGEM")
-  situacao            StatusReserva @default(CRIADA)
-  quarto              String        // @TODO: Transformar em relação com o modelo Quarto futuramente
-  valorTotal          Decimal?      @db.Decimal(10, 2)  // substitui Float? para precisão financeira
-  formaPagamento      String?
-  statusPagamento     String        @default("pendente")
-  pagoEm              DateTime?     @db.Date
-  meioTransporte      String
-  motivoViagem        String
-  linkPreCheckin      String?
+  id               String        @id @default(uuid()) @db.Uuid
+  numeroReserva    String        @unique
+  numeroReservaOta String?
+  dataEntrada      DateTime      @db.Date
+  dataSaida        DateTime      @db.Date
+  origemReservaId  String        @default("MEIOHOSPEDAGEM")
+  situacao         StatusReserva @default(CRIADA)
 
-  hospedeResponsavelId String @db.Uuid
-  hospedeResponsavel   Hospede        @relation("Responsavel", fields: [hospedeResponsavelId], references: [id])
+  quartoId Int?
+  quarto   Quarto? @relation(fields: [quartoId], references: [id])
+
+  valorTotal Decimal? @db.Decimal(10, 2)
+
+  formaPagamento  String?
+  statusPagamento String    @default("pendente")
+  pagoEm          DateTime? @db.Date
+  meioTransporte  String
+  motivoViagem    String
+  linkPreCheckin  String?
+
+  hospedeResponsavelId String           @db.Uuid
+  hospedeResponsavel   Hospede          @relation("Responsavel", fields: [hospedeResponsavelId], references: [id])
   hospedes             ReservaHospede[]
 
-  criadoPor            String?
-  atualizadoPor        String?
+  empresaId Int?
+  empresa   Empresa? @relation(fields: [empresaId], references: [id])
 
-  criadoEm            DateTime       @default(now())
-  atualizadoEm        DateTime       @updatedAt
-  canceladoEm         DateTime?
+  criadoPorId     Int?
+  criador         Usuario? @relation("UsuarioCriadorReserva", fields: [criadoPorId], references: [id])
+  atualizadoPorId Int?
+  atualizador     Usuario? @relation("UsuarioAtualizadorReserva", fields: [atualizadoPorId], references: [id])
 
-  @@index([quarto, situacao, dataEntrada, dataSaida])
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  canceladoPorId Int?
+  cancelador     Usuario? @relation("ReservaCancelador", fields: [canceladoPorId], references: [id])
+
+  canceladoEm DateTime?
+
+  transacoesFinanceiras Financeiro[]
+
+  @@index([quartoId, situacao, dataEntrada, dataSaida])
   @@index([hospedeResponsavelId])
 }
 
 model ReservaHospede {
   id           String        @id @default(uuid()) @db.Uuid
-  reservaId    String @db.Uuid
-  hospedeId    String @db.Uuid
+  reservaId    String        @db.Uuid
+  hospedeId    String        @db.Uuid
   situacao     StatusHospede @default(AGUARDANDO_CHECKIN)
   responsavel  Boolean       @default(false)
   preCheckinEm DateTime?
@@ -161,8 +237,112 @@ model ReservaHospede {
   criadoEm     DateTime      @default(now())
   atualizadoEm DateTime      @updatedAt
 
-  reserva  Reserva  @relation(fields: [reservaId], references: [id], onDelete: Cascade)
-  hospede  Hospede  @relation(fields: [hospedeId], references: [id])
+  reserva Reserva @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+  hospede Hospede @relation(fields: [hospedeId], references: [id])
 
   @@unique([reservaId, hospedeId])
+}
+
+// ============================================================
+// MÓDULO CORPORATIVO
+// ============================================================
+
+model Empresa {
+  id                       Int      @id @default(autoincrement())
+  razaoSocial              String
+  cnpj                     String   @unique
+  desconto                 Decimal  @db.Decimal(5, 2)
+  valorBaseDiaria          Decimal  @default(80.00) @db.Decimal(10, 2)
+  contatoFinanceiroNome    String?
+  contatoFinanceiroTipoDoc String?
+  contatoFinanceiroNumDoc  String?
+  criadoEm                 DateTime @default(now())
+  atualizadoEm             DateTime @updatedAt
+
+  funcionarios Funcionario[]
+  reservas     Reserva[]
+}
+
+model Funcionario {
+  id Int @id @default(autoincrement())
+
+  empresaId Int
+  empresa   Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  hospedeId String  @db.Uuid
+  hospede   Hospede @relation(fields: [hospedeId], references: [id], onDelete: Cascade)
+
+  hospedadoAtualmente Boolean @default(false)
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@unique([empresaId, hospedeId])
+}
+
+// ============================================================
+// MÓDULO DE MANUTENÇÃO 
+// ============================================================
+
+model Manutencao {
+  id Int @id @default(autoincrement())
+
+  quartoId Int
+  quarto   Quarto @relation(fields: [quartoId], references: [id])
+
+  descricao  String
+  tipo       String
+  prioridade PrioridadeManutencao @default(MEDIA)
+  status     StatusManutencao     @default(EM_ABERTO)
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+}
+
+// ============================================================
+// MÓDULO GOVERNANÇA 
+// ============================================================
+
+model Governanca {
+  id Int @id @default(autoincrement())
+
+  quartoId Int
+  quarto   Quarto @relation(fields: [quartoId], references: [id])
+
+  tipo       String               @default("Check-out")
+  descricao  String?
+  status     StatusGovernanca     @default(PENDENTE)
+  prioridade PrioridadeManutencao @default(MEDIA)
+
+  dataPrevista DateTime @default(now()) @db.Date
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([dataPrevista])
+}
+
+// ============================================================
+// MÓDULO CAIXA DIÁRIO 
+// ============================================================
+
+model Financeiro {
+  id        Int           @id @default(autoincrement())
+  descricao String
+  valor     Decimal       @db.Decimal(10, 2)
+  metodo    String
+  tipo      TipoTransacao
+
+  reservaId String?  @db.Uuid
+  reserva   Reserva? @relation(fields: [reservaId], references: [id])
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+}
+
+model LembreteTurno {
+  id          Int      @id @default(autoincrement())
+  titulo      String
+  descricao   String
+  criadoEm    DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 }
