@@ -1,6 +1,11 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, HttpCode, HttpStatus } from '@nestjs/common';
 import { FinancialService } from './financial.service';
+<<<<<<< HEAD
 import { CreateTransactionDto, CreateTurnReminderDto } from './financial.dto'; // 1. Corrigido o nome da importação
+=======
+import { CreateTransactionDto } from './financial.dto'; // 1. Corrigido o nome da importação
+import { HotelStatusResponseDto } from './financial.dto';
+>>>>>>> 3b34730 (Adiciona rota para obter status do hotel e implementa lógica de contagem de check-ins e check-outs)
 
 @Controller('financial')
 export class FinancialController {
@@ -53,5 +58,11 @@ export class FinancialController {
   @Get()
   async getAll() {
     return this.financialService.getAllTransactions();
+  }
+
+  @Get('hotel-status')
+  @HttpCode(HttpStatus.OK)
+  async getHotelStatus(): Promise<HotelStatusResponseDto> {
+    return await this.financialService.getRealTimeHotelStatus();
   }
 }

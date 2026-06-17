@@ -1,6 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+<<<<<<< HEAD
 import { CreateTransactionDto, CreateTurnReminderDto } from './financial.dto';
+=======
+import { CreateTransactionDto } from './financial.dto';
+import { HotelStatusResponseDto } from './financial.dto';
+import { StatusReserva } from '@prisma/client';
+>>>>>>> 3b34730 (Adiciona rota para obter status do hotel e implementa lógica de contagem de check-ins e check-outs)
 
 @Injectable()
 export class FinancialService {
@@ -46,6 +52,7 @@ export class FinancialService {
     });
   }
 
+<<<<<<< HEAD
   async getTurnReminders() {
     return this.prisma.lembreteTurno.findMany({
       orderBy: { criadoEm: 'desc' },
@@ -59,5 +66,60 @@ export class FinancialService {
         descricao: data.descricao,
       },
     });
+=======
+ async getRealTimeHotelStatus(): Promise<HotelStatusResponseDto> {
+    try {
+      const hoje = new Date();
+      
+      // Criando os ranges de data truncados para o dia atual no Postgres
+      const inicioHoje = new Date(hoje.setHours(0, 0, 0, 0));
+      const fimHoje = new Date(hoje.setHours(23, 59, 59, 999));
+
+      // 1. Check-ins previstos para hoje (Reservas criadas com entrada hoje)
+      const checkInsHoje = await this.prisma.reserva.count({
+        where: {
+          dataEntrada: {
+            gte: inicioHoje,
+            lte: fimHoje,
+          },
+          situacao: StatusReserva.CRIADA,
+        },
+      });
+
+      // 2. Check-outs esperados para hoje (Reservas em andamento com saída hoje)
+      const checkOutsHoje = await this.prisma.reserva.count({
+        where: {
+          dataSaida: {
+            gte: inicioHoje,
+            lte: fimHoje,
+          },
+          situacao: StatusReserva.EM_ANDAMENTO,
+        },
+      });
+
+      // 3. Taxa de Ocupação Real do Hotel
+      const totalQuartos = await this.prisma.quarto.count();
+      
+      const quartosOcupados = await this.prisma.reserva.count({
+        where: {
+          situacao: StatusReserva.EM_ANDAMENTO,
+        },
+      });
+
+      const taxaOcupacao = totalQuartos > 0 
+        ? Math.round((quartosOcupados / totalQuartos) * 100) 
+        : 0;
+
+      return {
+        checkIns: checkInsHoje,
+        checkOuts: checkOutsHoje,
+        ocupacao: taxaOcupacao,
+      };
+
+    } catch (error) {
+      console.error('Erro ao processar dados reais de ocupação:', error);
+      throw new InternalServerErrorException('Erro interno ao carregar o status operacional.');
+    }
+>>>>>>> 3b34730 (Adiciona rota para obter status do hotel e implementa lógica de contagem de check-ins e check-outs)
   }
 }

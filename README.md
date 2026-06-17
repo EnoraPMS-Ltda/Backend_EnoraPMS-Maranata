@@ -54,7 +54,8 @@ npx prisma migrate dev --name init
 
 ## 4 - Criar criar usuario
 
-```bash
+```bashnpx prisma db seed
+
 cd test
 npx ts-node Criar_Usuario.ts
 # Se nehum erro for exibido usuario criado
