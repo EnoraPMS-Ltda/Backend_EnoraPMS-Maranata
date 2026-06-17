@@ -129,7 +129,7 @@ export class CheckService {
   }
 
   // ----------------------------------------------------------
-  // Consultas (BFF) adaptadas para os relacionamentos em PT
+  // Consultas (BFF) adaptadas para os relacionamentos 
   // ----------------------------------------------------------
 
   async getHospedeStatus(hospedeId: string) {

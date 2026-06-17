@@ -12,7 +12,9 @@ import { CompaniesModule } from './companies/companies.module'; // ← Módulo d
 import { MaintenanceModule } from './maintenance/maintenance.module'; // ← Módulo de manutenção
 import { HousekeepingModule } from './housekeeping/housekeeping.module'; // ← Módulo de governança
 import { FinancialModule } from './financial/financial.module'; // ← Módulo financeiro
-// import { RoomsModule } from './rooms/rooms.module'; // ← Módulo de quartos
+import { RoomsModule } from './rooms/rooms.module'; // ← Módulo de quartos
+import { DashboardModule } from './dashboard/dashboard.module'; // ← Módulo de dashboard
+import { ReportsModule } from './reports/reports.module'; // ← Módulo de relatórios
 
 @Module({
   imports: [
@@ -32,7 +34,9 @@ import { FinancialModule } from './financial/financial.module'; // ← Módulo f
     MaintenanceModule,
     HousekeepingModule,
     FinancialModule,
-    // RoomsModule,
+    RoomsModule,
+    DashboardModule,
+    ReportsModule
   ],
   controllers: [AppController],
   providers: [AppService],

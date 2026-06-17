@@ -1,11 +1,6 @@
-import { Body, Controller, Get, Post, HttpCode, HttpStatus } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { FinancialService } from './financial.service';
-<<<<<<< HEAD
-import { CreateTransactionDto, CreateTurnReminderDto } from './financial.dto'; // 1. Corrigido o nome da importação
-=======
 import { CreateTransactionDto } from './financial.dto'; // 1. Corrigido o nome da importação
-import { HotelStatusResponseDto } from './financial.dto';
->>>>>>> 3b34730 (Adiciona rota para obter status do hotel e implementa lógica de contagem de check-ins e check-outs)
 
 @Controller('financial')
 export class FinancialController {
@@ -38,31 +33,8 @@ export class FinancialController {
     return this.financialService.createTransaction(data);
   }
 
-  @Get('turn-reminders')
-  async getTurnReminders() {
-    const reminders = await this.financialService.getTurnReminders();
-    return reminders.map((item) => ({
-      id: item.id,
-      titulo: item.titulo,
-      descricao: item.descricao,
-      criadoEm: item.criadoEm,
-      atualizadoEm: item.atualizadoEm,
-    }));
-  }
-
-  @Post('turn-reminders')
-  async createTurnReminder(@Body() payload: CreateTurnReminderDto) {
-    return this.financialService.createTurnReminder(payload);
-  }
-
   @Get()
   async getAll() {
     return this.financialService.getAllTransactions();
-  }
-
-  @Get('hotel-status')
-  @HttpCode(HttpStatus.OK)
-  async getHotelStatus(): Promise<HotelStatusResponseDto> {
-    return await this.financialService.getRealTimeHotelStatus();
   }
 }

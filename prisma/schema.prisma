@@ -338,11 +338,3 @@ model Financeiro {
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 }
-
-model LembreteTurno {
-  id          Int      @id @default(autoincrement())
-  titulo      String
-  descricao   String
-  criadoEm    DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
-}
