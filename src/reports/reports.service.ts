@@ -34,7 +34,7 @@ export class ReportsService {
       this.prisma.financeiro.aggregate({ where: { tipo: 'DESPESA', criadoEm: { gte: startDate, lte: endDate } }, _sum: { valor: true } })
     ]);
 
-    // 2. Gráfico Semanal (Últimos 7 dias reais)
+    // 2. Gráfico Semanal
     const startOf7Days = dayjs().subtract(6, 'day').startOf('day').toDate();
     const reservas7Dias = await this.prisma.reserva.findMany({
       where: { criadoEm: { gte: startOf7Days } },
@@ -43,7 +43,6 @@ export class ReportsService {
 
     const semanalLabels: string[] = [];
     const semanalData: number[] = [];
-    
     for (let i = 6; i >= 0; i--) {
       const targetDay = dayjs().subtract(i, 'day');
       semanalLabels.push(targetDay.format('DD/MM'));
@@ -51,7 +50,7 @@ export class ReportsService {
       semanalData.push(count);
     }
 
-    // 3. Gráfico de Suporte (Manutenções agrupadas por Prioridade)
+    // 3. Gráfico de Suporte
     const manutencoesPrioridade = await this.prisma.manutencao.groupBy({
       by: ['prioridade'],
       _count: { id: true },
@@ -66,12 +65,12 @@ export class ReportsService {
       if (m.prioridade === 'BAIXA') suporteData[2] = m._count.id;
     });
 
-    // 4. Linha do Tempo de Logs
+    // 4. Linha do Tempo de Logs (AGORA BLINDADA COM O PERÍODO ESCOLHIDO)
     const [ultimasReservas, ultimosPagamentos, ultimasManutencoes, ultimasGovernancas] = await Promise.all([
-      this.prisma.reserva.findMany({ take: 5, orderBy: { criadoEm: 'desc' }, include: { quarto: true } }),
-      this.prisma.financeiro.findMany({ take: 5, orderBy: { criadoEm: 'desc' } }),
-      this.prisma.manutencao.findMany({ take: 5, orderBy: { criadoEm: 'desc' }, include: { quarto: true } }),
-      this.prisma.governanca.findMany({ take: 5, orderBy: { criadoEm: 'desc' }, include: { quarto: true } })
+      this.prisma.reserva.findMany({ where: { criadoEm: { gte: startDate, lte: endDate } }, take: 50, orderBy: { criadoEm: 'desc' }, include: { quarto: true } }),
+      this.prisma.financeiro.findMany({ where: { criadoEm: { gte: startDate, lte: endDate } }, take: 50, orderBy: { criadoEm: 'desc' } }),
+      this.prisma.manutencao.findMany({ where: { criadoEm: { gte: startDate, lte: endDate } }, take: 50, orderBy: { criadoEm: 'desc' }, include: { quarto: true } }),
+      this.prisma.governanca.findMany({ where: { criadoEm: { gte: startDate, lte: endDate } }, take: 50, orderBy: { criadoEm: 'desc' }, include: { quarto: true } })
     ]);
 
     const rawLogs = [
@@ -81,7 +80,8 @@ export class ReportsService {
       ...ultimasGovernancas.map(g => ({ data: g.criadoEm, msg: `Governança: ${g.tipo} - Quarto ${g.quarto?.numero}`, tipo: 'limpeza' }))
     ];
 
-    const logs = rawLogs.sort((a, b) => b.data.getTime() - a.data.getTime()).slice(0, 8).map((log, index) => ({
+    // Agora enviamos um pool muito maior de dados para o React paginar
+    const logs = rawLogs.sort((a, b) => b.data.getTime() - a.data.getTime()).slice(0, 100).map((log, index) => ({
       id: index + 1,
       time: dayjs(log.data).format('HH:mm - DD/MM'),
       msg: log.msg,
@@ -105,8 +105,8 @@ export class ReportsService {
       charts: {
         modulos: [reservasTotal, financeiroTotal, governancaTotal, manutencaoTotal], 
         financeiro: [Number(receitas._sum?.valor || 0), Number(despesas._sum?.valor || 0)],
-        semanal: { labels: semanalLabels, data: semanalData }, // NOVO
-        suporte: { labels: suporteLabels, data: suporteData }  // NOVO
+        semanal: { labels: semanalLabels, data: semanalData },
+        suporte: { labels: suporteLabels, data: suporteData }
       },
       logs
     };
