@@ -3,41 +3,43 @@ FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Copia apenas os arquivos de dependências
+# Otimização de cache do Docker: copia apenas declarações de dependências primeiro
 COPY package*.json ./
 COPY prisma ./prisma/
 
-# Instala todas as dependências (incluindo devDependencies para o build)
+# Instalação limpa e determinística para ambientes de CI/CD
 RUN npm ci
 
-# Cria uma variável de ambiente falsa APENAS para o build passar
-ENV DATABASE_URL="postgresql://usuario:senha@localhost:5432/bancofalso"
+# Variável de ambiente falsa estritamente para o build do Prisma não quebrar
+ENV DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy"
 
-# Gera o Prisma Client (Crucial para o seu projeto)
+# Gera o Prisma Client compatível com a arquitetura do Alpine Linux
 RUN npx prisma generate
 
-# Copia o restante do código e executa o build do NestJS
+# Copia o código-fonte restante e compila o NestJS
 COPY . .
 RUN npm run build
-RUN ls -la dist
 
-# Remove dependências de desenvolvimento para aliviar o tamanho da imagem
+# Remove dependências de desenvolvimento.
+# (Com a correção na Etapa 1, o executável 'prisma' sobreviverá a este expurgo).
 RUN npm prune --production
 
-# --- ESTÁGIO 2: Execução ---
+# --- ESTÁGIO 2: Runner (Produção) ---
 FROM node:22-alpine AS runner
 
 WORKDIR /app
 
-# Copia apenas o estritamente necessário do estágio de build
+# Cópia estrita: transporta apenas os artefatos vitais do estágio de build
 COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist/
 COPY --from=builder /app/prisma ./prisma
 
+# Porta padrão de escuta do NestJS
 EXPOSE 3000
 
+# Sinaliza explicitamente para frameworks e bibliotecas operarem em modo otimizado
 ENV NODE_ENV=production
 
-# Executa as migrações pendentes no banco e inicia o NestJS usando seu script prod
-CMD npx prisma migrate deploy && npm run start:prod
+# Executa a migração pendente localmente (rápido e seguro) e inicia a aplicação via Node.
+CMD npx prisma migrate deploy && node dist/main.js
