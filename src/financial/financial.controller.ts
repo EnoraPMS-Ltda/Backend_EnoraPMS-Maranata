@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, Param } from '@nestjs/common';
 import { FinancialService } from './financial.service';
-import { CreateTransactionDto } from './financial.dto'; // 1. Corrigido o nome da importação
+import { CreateTransactionDto } from './financial.dto';
 
 @Controller('financial')
 export class FinancialController {
@@ -21,16 +21,39 @@ export class FinancialController {
     return { items, total: result.total };
   }
 
+  // 1. ENDPOINT DO COCKPIT OPERACIONAL
+  @Get('hotel-status')
+  async getHotelStatus() {
+    return this.financialService.getHotelOperationalStatus();
+  }
+
+  // 2. ENDPOINTS DOS LEMBRETES DO TURNO
+  @Get('turn-reminders')
+  async getTurnReminders() {
+    return this.financialService.getRecentReminders();
+  }
+
+  @Post('turn-reminders')
+  async createTurnReminder(@Body() payload: { titulo?: string; descricao: string }) {
+    return this.financialService.createReminder(payload);
+  }
+
+  // 3. ENDPOINTS DE TRANSAÇÕES FINANCEIRAS (ADICIONADO O PUT PARA EDIÇÃO)
   @Post()
-  async createTransaction(@Body() payload: CreateTransactionDto) { // 2. Corrigido o tipo aqui
-    // 3. O objeto deve respeitar exatamente os nomes do DTO (descricao, valor, metodo, tipo)
+  async createTransaction(@Body() payload: CreateTransactionDto) {
     const data = {
       descricao: payload.descricao,
       valor: Number(payload.valor),
       metodo: payload.metodo,
       tipo: payload.tipo,
+      reservaId: payload.reservaId,
     };
     return this.financialService.createTransaction(data);
+  }
+
+  @Put(':id')
+  async updateTransaction(@Param('id') id: string, @Body() payload: CreateTransactionDto) {
+    return this.financialService.updateTransaction(Number(id), payload);
   }
 
   @Get()
