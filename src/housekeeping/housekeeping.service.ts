@@ -7,7 +7,7 @@ import { StatusGovernanca, PrioridadeManutencao } from '@prisma/client';
 export class HousekeepingService {
   constructor(private prisma: PrismaService) {}
 
-  // Obter tarefas do dia atual
+  // Obter tarefas do dia atual + Pendências de dias anteriores
   async getTodayTasks() {
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
@@ -15,15 +15,28 @@ export class HousekeepingService {
 
     return this.prisma.governanca.findMany({
       where: {
-        dataPrevista: {
-          gte: startOfDay,
-          lt: endOfDay,
-        },
+        OR: [
+          // 1. Mostrar todas as tarefas não concluídas (Sujo, Em Limpeza) que deveriam 
+          // ter sido feitas até ao final do dia de hoje (isto inclui TUDO o que ficou atrasado de ontem)
+          {
+            status: { in: ['PENDENTE', 'EM_ANDAMENTO'] },
+            dataPrevista: { lt: endOfDay },
+          },
+          // 2. Mostrar as tarefas que foram concluídas ('Pronto') APENAS no dia de hoje,
+          // para que a governanta possa ver o que já fez hoje. Amanhã elas desaparecem.
+          {
+            status: 'CONCLUIDA',
+            dataPrevista: { gte: startOfDay, lt: endOfDay },
+          }
+        ]
       },
       include: {
-        quarto: true, // Traz os dados do quarto junto com a tarefa
+        quarto: true, 
       },
-      orderBy: { criadoEm: 'desc' },
+      orderBy: [
+        { prioridade: 'desc' }, // Traz as tarefas ALTA primeiro
+        { criadoEm: 'desc' }
+      ],
     });
   }
 
@@ -38,9 +51,7 @@ export class HousekeepingService {
         prioridade: data.prioridade || PrioridadeManutencao.MEDIA,
         dataPrevista: data.dataPrevista ? new Date(data.dataPrevista) : new Date(),
       },
-      include: {
-        quarto: true,
-      }
+      include: { quarto: true },
     });
   }
 
@@ -56,9 +67,7 @@ export class HousekeepingService {
   async updateTask(id: number, data: UpdateHousekeepingTaskDto) {
     const updateData: any = { ...data };
     
-    // Converte o ID do quarto para número se for enviado
     if (data.quartoId) updateData.quartoId = Number(data.quartoId);
-    // Converte a data se for enviada
     if (data.dataPrevista) updateData.dataPrevista = new Date(data.dataPrevista);
 
     return this.prisma.governanca.update({
@@ -89,9 +98,9 @@ export class HousekeepingService {
     
     return {
       total: tasks.length,
-      pendente: tasks.filter(t => t.status === StatusGovernanca.PENDENTE).length,
-      em_limpeza: tasks.filter(t => t.status === StatusGovernanca.EM_ANDAMENTO).length,
-      pronto: tasks.filter(t => t.status === StatusGovernanca.CONCLUIDA).length,
+      pendente: tasks.filter(t => t.status === 'PENDENTE').length,
+      em_limpeza: tasks.filter(t => t.status === 'EM_ANDAMENTO').length,
+      pronto: tasks.filter(t => t.status === 'CONCLUIDA').length,
     };
   }
 }
