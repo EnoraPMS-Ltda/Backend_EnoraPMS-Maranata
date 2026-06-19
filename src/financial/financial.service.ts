@@ -11,17 +11,44 @@ export class FinancialService {
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
 
-    const items = await this.prisma.financeiro.findMany({
+    // 1. Busca Lançamentos Financeiros Manuais
+    const manualItems = await this.prisma.financeiro.findMany({
       where: {
-        criadoEm: {
-          gte: startOfDay,
-          lt: endOfDay,
-        },
+        criadoEm: { gte: startOfDay, lt: endOfDay },
       },
-      orderBy: { criadoEm: 'desc' },
     });
 
+    // 2. Busca Reservas Pagas no dia
+    const reservasPagas = await this.prisma.reserva.findMany({
+      where: {
+        statusPagamento: { in: ['pago', 'PAGO', 'Pago'] },
+        OR: [
+          { pagoEm: { gte: startOfDay, lt: endOfDay } },
+          // Fallback: se 'pagoEm' não estiver preenchido, usa a data de atualização
+          { atualizadoEm: { gte: startOfDay, lt: endOfDay } } 
+        ]
+      },
+      include: { quarto: true }
+    });
+
+    // 3. Mapeia as Reservas para o formato do Caixa Diário
+    const mappedReservas = reservasPagas.map(r => ({
+      id: r.id, // O frontend suporta UUID aqui
+      descricao: `Reserva do Quarto: ${r.quarto?.numero || 'Sem Quarto atribuído'}`,
+      valor: r.valorTotal || 0,
+      metodo: r.formaPagamento || 'Não informado',
+      tipo: 'RECEITA',
+      criadoEm: r.pagoEm || r.atualizadoEm,
+      reservaId: r.id
+    }));
+
+    // 4. Une, ordena cronologicamente e calcula o total
+    const items = [...manualItems, ...mappedReservas].sort(
+      (a, b) => b.criadoEm.getTime() - a.criadoEm.getTime()
+    );
+
     const total = items.reduce((sum, item) => sum + Number(item.valor), 0);
+    
     return { items, total };
   }
 
@@ -54,41 +81,63 @@ export class FinancialService {
   }
 
   async getAllTransactions() {
-    return this.prisma.financeiro.findMany({
-      orderBy: { criadoEm: 'desc' },
+    // Busca manuais
+    const manualItems = await this.prisma.financeiro.findMany();
+    
+    // Busca reservas pagas históricas
+    const reservasPagas = await this.prisma.reserva.findMany({
+      where: { statusPagamento: { in: ['pago', 'PAGO', 'Pago'] } },
+      include: { quarto: true }
     });
+
+    const mappedReservas = reservasPagas.map(r => ({
+      id: r.id,
+      descricao: `Reserva do Quarto: ${r.quarto?.numero || 'Sem Quarto atribuído'}`,
+      valor: r.valorTotal || 0,
+      metodo: r.formaPagamento || 'Não informado',
+      tipo: 'RECEITA',
+      criadoEm: r.pagoEm || r.atualizadoEm,
+      reservaId: r.id
+    }));
+
+    return [...manualItems, ...mappedReservas].sort(
+      (a, b) => b.criadoEm.getTime() - a.criadoEm.getTime()
+    );
   }
 
   // =========================================================================
-  // COCKPIT OPERACIONAL: CALCULADO EXATAMENTE PELOS ENUMS DO SEU SCHEMA
+  // COCKPIT OPERACIONAL: CALCULADO PELO FLUXO REAL DE ENTRADA/SAÍDA
   // =========================================================================
   async getHotelOperationalStatus() {
-    const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+    const hoje = new Date();
+    const ano = hoje.getFullYear();
+    const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+    const dia = String(hoje.getDate()).padStart(2, '0');
+    const endOfDayUTC = new Date(`${ano}-${mes}-${dia}T23:59:59.999Z`);
 
-    // 1. Check-ins do dia baseados na tabela ReservaHospede e no Enum StatusHospede
-    const checkInsCount = await this.prisma.reservaHospede.count({
+    // 1. CHECK-INS PENDENTES
+    // Mantemos a regra: Quem tem que entrar hoje (ou está atrasado)
+    const checkInsCount = await this.prisma.reserva.count({
       where: {
-        situacao: 'AGUARDANDO_CHECKIN',
-        criadoEm: { gte: startOfDay, lt: endOfDay }
+        situacao: 'CRIADA',
+        dataEntrada: { lte: endOfDayUTC }
       }
     });
 
-    // 2. Check-outs baseados no vencimento da Reserva (dataSaida) que estão EM_ANDAMENTO hoje
+    // 2. CHECK-OUTS AGUARDADOS (REGRA ALTERADA)
+    // Agora o sistema ignora a data de saída. 
+    // Fez check-in ('EM_ANDAMENTO')? Conta imediatamente como pendente de Check-out.
     const checkOutsCount = await this.prisma.reserva.count({
       where: {
-        situacao: 'EM_ANDAMENTO',
-        dataSaida: { gte: startOfDay, lt: endOfDay }
+        situacao: 'EM_ANDAMENTO' // <-- A trava de 'dataSaida' foi removida
       }
     });
 
-    // 3. Cálculo Real da Taxa de Ocupação baseada no histórico de StatusQuarto
+    // 3. TAXA DE OCUPAÇÃO
     const totalQuartos = await this.prisma.quarto.count();
-    const quartosOcupados = await this.prisma.statusQuarto.count({
+    const quartosOcupados = await this.prisma.reserva.count({
       where: {
-        situacao: 'OCUPADO',
-        criadoEm: { gte: startOfDay, lt: endOfDay }
+        situacao: 'EM_ANDAMENTO'
       }
     });
 
@@ -100,19 +149,22 @@ export class FinancialService {
       ocupacao: ocupacaoPercent
     };
   }
-
   // =========================================================================
-  // LEMBRETES SALVOS DIRETAMENTE NO BANCO DE DADOS POSTGRESQL
+  // LEMBRETES SALVOS DIRETAMENTE NO BANCO DE DADOS POSTGRESQL (CORRIGIDO)
   // =========================================================================
   async getRecentReminders() {
-    return (this.prisma)['lembreteTurno'].findMany({
+    return this.prisma.lembreteTurno.findMany({
       take: 10,
       orderBy: { criadoEm: 'desc' },
     });
   }
 
   async createReminder(data: { titulo?: string; descricao: string }) {
-    return (this.prisma)['lembreteTurno'].create({
+    if (!data.descricao || data.descricao.trim() === '') {
+      throw new Error('A descrição do lembrete não pode ser vazia.');
+    }
+
+    return this.prisma.lembreteTurno.create({
       data: {
         titulo: data.titulo || 'Sem título',
         descricao: data.descricao,
