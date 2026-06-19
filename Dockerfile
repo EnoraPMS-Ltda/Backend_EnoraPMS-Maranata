@@ -42,4 +42,4 @@ EXPOSE 3000
 ENV NODE_ENV=production
 
 # Executa a migração pendente localmente (rápido e seguro) e inicia a aplicação via Node.
-CMD npx prisma migrate deploy && node dist/main.js
+CMD ls -R dist
