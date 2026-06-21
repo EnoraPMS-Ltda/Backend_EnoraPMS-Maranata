@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://i.pinimg.com/736x/4b/b8/12/4bb812044edf1d1bd3f2d2cd696ccb2a.jpg" width="120" alt="EnoraPMS Logo">
+  <img src="https://i.pinimg.com/736x/4a/63/c1/4a63c16463a1c4b7395f19c922231e27.jpg" width="120" alt="EnoraPMS Logo">
 </p>
 
 <h1 align="center">EnoraPMS - Backend Core</h1>
@@ -85,6 +85,9 @@ DATABASE_URL="postgresql://USUARIO:SENHA@localhost:5432/ENR-EnoraPMS"
 # Configurações de Segurança do Token JWT
 JWT_SECRET="insira_uma_chave_criptografica_forte_e_longa_aqui"
 JWT_EXPIRES_IN="8h" # Tempo de expiração da sessão do operador
+
+# Porta do servidor de desenvolvimento
+PORT=3000
 ```
 
 ---
@@ -136,8 +139,8 @@ Se o comando for bem-sucedido, nenhuma mensagem de erro será exibida.
 
 ### 🔑 Credenciais Padrão (Apenas para Testes Locais)
 
-* **Email:** [clara.maria@hotelmaranatampu.com.br](mailto:clara.maria@hotelmaranatampu.com.br)
-* **Senha:** 123456
+* **Email:** [clara.maria@hotel.com.br](mailto:clara.maria@hotel.com.br)
+* **Senha:** admin123
 
 ---
 
