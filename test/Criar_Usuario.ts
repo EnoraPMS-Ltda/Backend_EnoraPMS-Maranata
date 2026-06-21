@@ -6,13 +6,13 @@ const prisma = new PrismaClient();
 
 async function main() {
   // Hash da senha
-  const senhaHash = await argon2.hash("123456"); 
+  const senhaHash = await argon2.hash("admin123"); 
 
   try {
     const user = await prisma.usuario.create({
       data: {
         nome: "Clara Maria",            
-        email: "clara.maria@hotelmaranatampu.com.br",
+        email: "clara.maria@hotel.com.br",
         senhaHash,
         perfil: Perfil.ADMINISTRADOR                
       }
