@@ -80,7 +80,7 @@ cp .env.example .env
 
 ```env
 # URL de Conexão com o Banco de Dados (Formato Prisma)
-DATABASE_URL="postgresql://USUARIO:SENHA@localhost:5432/ENR-EnoraPMS"
+DATABASE_URL="postgresql://postgres:admin123@localhost:5432/ENR-EnoraPMS"
 
 # Configurações de Segurança do Token JWT
 JWT_SECRET="insira_uma_chave_criptografica_forte_e_longa_aqui"
