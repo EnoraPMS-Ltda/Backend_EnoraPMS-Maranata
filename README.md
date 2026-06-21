@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://i.pinimg.com/736x/4a/63/c1/4a63c16463a1c4b7395f19c922231e27.jpg" width="120" alt="EnoraPMS Logo">
+  <img src="https://i.pinimg.com/736x/4a/63/c1/4a63c16463a1c4b7395f19c922231e27.jpg" width="200" alt="EnoraPMS Logo">
 </p>
 
 <h1 align="center">EnoraPMS - Backend Core</h1>
