@@ -1,116 +1,210 @@
 <p align="center">
-  <a href="https://i.pinimg.com/736x/4b/b8/12/4bb812044edf1d1bd3f2d2cd696ccb2a.jpg" width="120" alt="EnoraPMS Logo"></a>
+  <img src="https://i.pinimg.com/736x/4b/b8/12/4bb812044edf1d1bd3f2d2cd696ccb2a.jpg" width="120" alt="EnoraPMS Logo">
 </p>
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+<h1 align="center">EnoraPMS - Backend Core</h1>
 
-<p align="center">O sistema <a href="#" target="_blank">EnoraPMS</a> foi criado para a gerenciamento de Hoteis, Pousadas e Moteis.</p>
-<p align="center">  
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package FLicense" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-<a href="https://picpay.me/" target="_blank"><img src="https://img.shields.io/badge/Donate-PicPay-21C25E.svg" alt="Donate PicPay"/></a>
-<a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-<a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
+<p align="center">
+  <strong>Motor de Gestão Hoteleira de Alta Disponibilidade</strong><br>
+  Construído com NestJS, Prisma ORM e PostgreSQL.
 </p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
 
-## Descrição
+<p align="center">
+  <img src="https://img.shields.io/badge/status-active-success.svg" />
+  <img src="https://img.shields.io/badge/build-passing-brightgreen.svg" />
+  <img src="https://img.shields.io/badge/node-%3E%3D18.x-blue.svg" />
+  <img src="https://img.shields.io/badge/database-PostgreSQL-blue.svg" />
+  <img src="https://img.shields.io/badge/orm-Prisma-2D3748.svg" />
+  <img src="https://img.shields.io/badge/license-private-red.svg" />
+</p>
 
-Projeto Backend do Enora PMS criado em [Nest](https://nestjs.com/).
+---
 
-## 1 - Configuração do projeto
-Inicie a instalação dos modulos:
+## 📚 Navegação Rápida
+
+* [🎯 Visão Geral do Sistema](#-visão-geral-do-sistema)
+* [🧱 Stack Tecnológica](#-stack-tecnológica-padrão)
+* [⚙️ Configuração](#️-1-configuração-e-instalação)
+* [🔐 Variáveis de Ambiente](#-2-variáveis-de-ambiente-env)
+* [🗄️ Banco de Dados](#️-3-gestão-do-banco-de-dados-prisma)
+* [👤 Usuário Mestre](#-4-criação-do-usuário-mestre-seed)
+* [🚀 Inicialização](#-5-inicialização-do-servidor)
+* [🏗️ Arquitetura](#️-6-topologia-de-diretórios-arquitetura)
+
+---
+
+## 🎯 Visão Geral do Sistema
+
+O EnoraPMS é a espinha dorsal da gestão operacional de Hotéis, Pousadas e Motéis. Este repositório contém os serviços de retaguarda (Backend) responsáveis por garantir a consistência das regras de negócio, desde a alocação de quartos e gestão de check-ins/check-outs até a auditoria financeira rigorosa em tempo real (Caixa Diário).
+
+---
+
+## 🧱 Stack Tecnológica Padrão
+
+* **Framework:** NestJS (Node.js)
+* **Banco de Dados:** PostgreSQL
+* **ORM:** Prisma
+* **Autenticação:** JWT (JSON Web Tokens) com controle de acesso baseado em funções (RBAC)
+
+---
+
+## ⚙️ 1. Configuração e Instalação
+
+Siga estes passos rigorosamente para garantir que o ambiente local reflita as configurações de produção.
+
+### 📌 Pré-requisitos
+
+* Node.js (versão recomendada: 18.x ou superior)
+* Instância PostgreSQL em execução (local ou via Docker)
+
+### 📦 Instalação de Dependências
+
 ```bash
+# Clone o repositório e instale os pacotes de forma exata
 npm install
 ```
 
-## 2 - Configuração de Ambiente .env
-Crie um aquivo chamado .env e adicione as variaveis:
-```bash
-# URL do Banco de Dados
-DATABASE_URL="postgresql://postgres:admin123@localhost:5432/ENR-EnoraPMS"
+---
 
-# Configurações do JWT
-JWT_SECRET=colocar_um_segredo_super_forte_muito_grande_e_complexo_123
-JWT_EXPIRES_IN=8h
-```
-Ou execute esse comando na raiz do projeto:
+## 🔐 2. Variáveis de Ambiente (.env)
+
+O sistema requer configurações de ambiente para se conectar ao banco e assinar os tokens de segurança.
+
+Crie um arquivo `.env` na raiz do projeto ou copie o template:
+
 ```bash
 cp .env.example .env
 ```
 
-## 3 - Criar banco de Dados Prisma
-Execute esse comando na raiz do projeto para criar as tabelas e cria os quartos automaticamente:
+### 📌 Parâmetros Obrigatórios no `.env`
+
+```env
+# URL de Conexão com o Banco de Dados (Formato Prisma)
+DATABASE_URL="postgresql://USUARIO:SENHA@localhost:5432/ENR-EnoraPMS"
+
+# Configurações de Segurança do Token JWT
+JWT_SECRET="insira_uma_chave_criptografica_forte_e_longa_aqui"
+JWT_EXPIRES_IN="8h" # Tempo de expiração da sessão do operador
+```
+
+---
+
+## 🗄️ 3. Gestão do Banco de Dados (Prisma)
+
+A integridade do banco de dados é crítica. O EnoraPMS utiliza o Prisma para mapear os modelos. Siga as diretrizes abaixo para evitar a perda catastrófica de dados financeiros ou de reservas.
+
+### 🚀 Setup Inicial (Apenas na Primeira Instalação)
+
+Cria a estrutura de tabelas baseada no `schema.prisma` e executa a migração primária:
+
 ```bash
 npx prisma migrate dev --name init
 ```
 
-## 4 - Criar criar usuario
+### 🔄 Sincronização de Rotina (Desenvolvimento Diário)
+
+Se a equipe atualizou o repositório e houve mudanças na estrutura do banco (`schema.prisma` foi alterado):
+
+⚠️ **NUNCA force a exclusão de dados em produção ou bases de teste populadas sem alinhamento prévio.**
+
+#### ✅ Atualizar Tipos do TypeScript (SEMPRE SEGURO)
+
+```bash
+npx prisma generate
+```
+
+#### ✅ Aplicar novas colunas/tabelas sem perder dados (SEGURO)
+
+```bash
+npx prisma db push
+```
+
+⚠️ Atenção: Se usar `npx prisma migrate dev` após o setup inicial em uma base com dados, o Prisma pode solicitar a limpeza da base (reset) se houver conflitos de tipagem. Leia os avisos do terminal atentamente.
+
+---
+
+## 👤 4. Criação do Usuário Mestre (Seed)
+
+Para acessar o painel pela primeira vez, é necessário um usuário com privilégios. Execute o script de provisionamento:
 
 ```bash
 cd test
 npx ts-node Criar_Usuario.ts
-# Se nehum erro for exibido usuario criado
-# clara.maria@hotelmaranatampu.com.br
-# 123456
 ```
 
-## 5 - Compilar e executar o projeto
-Execute um desses comandos para iniciar o projeto
+Se o comando for bem-sucedido, nenhuma mensagem de erro será exibida.
+
+### 🔑 Credenciais Padrão (Apenas para Testes Locais)
+
+* **Email:** [clara.maria@hotelmaranatampu.com.br](mailto:clara.maria@hotelmaranatampu.com.br)
+* **Senha:** 123456
+
+---
+
+## 🚀 5. Inicialização do Servidor
+
+Com o ambiente pronto, inicie o motor de operações:
+
 ```bash
-# Melhor - Modo de Vigia de Ficheiros
+# Modo de Desenvolvimento (Hot-reload ativado - Recomendado)
 npm run start:dev
 
-# development
+# Modo de Desenvolvimento Padrão
 npm run start
 
-# production mode
+# Modo de Produção (Após build)
 npm run start:prod
 ```
 
-## Deployment
+---
 
-Quando você estiver pronto para implantar seu aplicativo NestJS em produção, há algumas etapas importantes que você pode seguir para garantir que ele seja executado da maneira mais eficiente possível. Confira o [deployment documentation](https://docs.nestjs.com/deployment) para mais informações.
+## 🏗️ 6. Topologia de Diretórios (Arquitetura)
 
-Se você está procurando uma plataforma baseada em nuvem para implantar seu aplicativo NestJS, confira [Mau](https://mau.nestjs.com), nossa plataforma oficial para implantação de aplicativos NestJS na AWS. Mau torna a implantação simples e rápida, exigindo apenas algumas etapas simples:
+Para manter a base de código escalável, os módulos estão divididos estritamente pelo seu domínio de negócio no diretório `/src`:
 
-```bash
-npm install -g @nestjs/mau
-mau deploy
+```
+/auth           -> Lógica de login, emissão de JWT e Guards de segurança (RBAC)
+/check          -> Regras de negócio de Check-in, Check-out, No-Show e validações de balcão
+/companies      -> Módulo Corporativo (Empresas parceiras e faturamento conveniado)
+/dashboard      -> Compilação de métricas de alto nível
+/financial      -> Caixa Diário, fluxo de transações manuais e auditoria de reservas pagas
+/guests         -> Cadastro geral de hóspedes e histórico
+/housekeeping   -> Tarefas de governança, limpeza e controle de liberação de quartos
+/maintenance    -> Ordens de serviço para manutenção predial e bloqueios
+/reports        -> Extração de relatórios gerenciais e operacionais
+/reservations   -> Motor principal de criação, edição e cancelamento de reservas e regras de overbooking
+/rooms          -> Inventário de quartos e controle dinâmico de status físicos
+/prisma         -> Serviços de injeção e conexão com o banco de dados
 ```
 
-Com o Mau, você pode implantar seu aplicativo com apenas alguns cliques, permitindo que você se concentre na construção de recursos em vez de no gerenciamento da infraestrutura.
+---
 
-## Resources
+## 📦 Versionamento
 
-Check out a few resources that may come in handy when working with NestJS:
+Este projeto segue boas práticas de versionamento semântico (SemVer):
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+* `MAJOR` → mudanças incompatíveis
+* `MINOR` → novas funcionalidades
+* `PATCH` → correções e melhorias
 
-## Support
+---
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## 🛡️ Status do Projeto
 
-## Stay in touch
+* ✔️ Em desenvolvimento ativo
+* ✔️ Estrutura estável
+* ✔️ Pronto para expansão modular
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+---
 
-## License
+## 📌 Considerações Finais
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Desenvolvido para garantir estabilidade e previsibilidade operacional.
+
+Esta estrutura garante que a sua equipe compreenda não apenas como ligar a máquina, mas também as regras inegociáveis de como não quebrá-la (especialmente a seção 3 referente ao Prisma).
+
+---
+
+<p align="center">
+  <strong>EnoraPMS © 2026 - Todos os direitos reservados</strong>
+</p>
