@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/database-PostgreSQL-blue.svg" />
   <img src="https://img.shields.io/badge/orm-Prisma-2D3748.svg" />
   <img src="https://img.shields.io/badge/license-private-red.svg" />
-</p>
+</p> 
 
 ---
 
