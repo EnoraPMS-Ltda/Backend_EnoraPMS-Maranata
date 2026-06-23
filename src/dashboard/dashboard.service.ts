@@ -37,33 +37,31 @@ export class DashboardService {
       this.prisma.reserva.count({
         where: { 
           OR: [
-            // Cobre as saídas programadas para hoje
             { dataSaida: { gte: startOfToday, lte: endOfToday } },
-            // Cobre os Check-outs REAIS feitos hoje (mesmo que tenham saído antes da data)
-            { situacao: 'CONCLUIDA', atualizadoEm: { gte: startOfToday, lte: endOfToday } }
+            // Captura também quem fez check-out antecipado hoje
+            { atualizadoEm: { gte: startOfToday, lte: endOfToday }, situacao: 'CONCLUIDA' }
           ],
           situacao: { notIn: ['CANCELADA', 'NOSHOW'] }
         }
       }),
       this.prisma.reserva.count({
-        // Pendências: Deveriam entrar hoje ou antes, mas não fizeram check-in
-        where: { situacao: 'CRIADA', dataEntrada: { lte: endOfToday } }
-      }),
-      this.prisma.governanca.count({
-        // Cobre tarefas pendentes ou em andamento baseadas em limites absolutos
-        where: { 
-          dataPrevista: { gte: startOfToday, lte: endOfToday }, 
-          status: { in: ['PENDENTE', 'EM_ANDAMENTO'] } 
+        where: {
+          OR: [
+            { situacao: 'CRIADA', dataEntrada: { lte: endOfToday } },
+            { situacao: 'EM_ANDAMENTO', dataSaida: { lte: endOfToday } }
+          ]
         }
-      })
+      }),
+      // Tratamento de segurança caso a governança ainda não esteja populada
+      this.prisma.governanca?.count({ where: { status: 'PENDENTE' } }).catch(() => 0)
     ]);
 
-    const livres = Math.max(0, totalQuartos - ocupados);
     const taxaOcupacao = totalQuartos > 0 ? Math.round((ocupados / totalQuartos) * 100) : 0;
+    const livres = totalQuartos - ocupados;
 
-    // 3. MOVIMENTAÇÕES RECENTES
+    // Busca movimentações recentes para a tabela
     const rawMovimentacoes = await this.prisma.reserva.findMany({
-      take: 5,
+      take: 10,
       orderBy: { atualizadoEm: 'desc' },
       include: {
         quarto: true,
@@ -71,20 +69,23 @@ export class DashboardService {
       }
     });
 
-    // 4. PREVISÃO SEMANAL BLINDADA
-    const labelsGrafico: string[] = []; 
+    // =========================================================================
+    // CORREÇÃO BUG-02: GRÁFICO SEMANAL (ELIMINAÇÃO DE OCUPAÇÃO FANTASMA)
+    // =========================================================================
+    const labelsGrafico: string[] = [];
     const dadosGrafico: number[] = [];
 
     for (let i = 0; i < 7; i++) {
-      // O utc() garante que o fuso horário da máquina não "puxe" o dia para trás
-      const diaAlvo = dayjs.utc(startOfToday).add(i, 'day');
-      labelsGrafico.push(diaAlvo.format('ddd')); 
-      
-      const diaStart = diaAlvo.toDate();
-      const diaEnd = diaAlvo.endOf('day').toDate();
+      const dia = dayjs().add(i, 'day');
+      labelsGrafico.push(dia.format('ddd (DD/MM)'));
+
+      const diaStart = dia.startOf('day').toDate();
+      const diaEnd = dia.endOf('day').toDate();
 
       const ocupacaoNoDia = await this.prisma.reserva.count({
         where: {
+          // AQUI ESTÁ A CHAVE: Só conta como ocupado no futuro quem REALMENTE está 
+          // hospedado ou pendente de entrar. Se está CONCLUÍDA, liberta a grade.
           situacao: { in: ['CRIADA', 'EM_ANDAMENTO'] },
           dataEntrada: { lte: diaEnd },
           dataSaida: { gt: diaStart } // Hóspede dorme na noite de diaStart
@@ -102,7 +103,7 @@ export class DashboardService {
         ocupacao: `${taxaOcupacao}%`,
         pendencias,
         livres,
-        limpeza: emLimpeza
+        limpeza: emLimpeza || 0
       },
       movimentacoes: this.mapReservationsToFrontend(rawMovimentacoes),
       grafico: {
@@ -115,11 +116,16 @@ export class DashboardService {
   async searchGuests(query: string) {
     const rawMovimentacoes = await this.prisma.reserva.findMany({
       where: {
-        hospedes: {
-          some: {
-            hospede: { nome: { contains: query, mode: 'insensitive' } }
+        OR: [
+          { numeroReserva: { contains: query, mode: 'insensitive' } },
+          {
+            hospedes: {
+              some: {
+                hospede: { nome: { contains: query, mode: 'insensitive' } }
+              }
+            }
           }
-        }
+        ]
       },
       take: 5,
       orderBy: { atualizadoEm: 'desc' },
@@ -132,13 +138,27 @@ export class DashboardService {
     return { movimentacoes: this.mapReservationsToFrontend(rawMovimentacoes) };
   }
 
+  // =========================================================================
+  // CORREÇÃO BUG-01: MAPEAMENTO DA DATA REAL DE SAÍDA NA TABELA
+  // =========================================================================
   private mapReservationsToFrontend(reservas: any[]) {
-    return reservas.map(r => ({
-      reserva: r.numeroReserva || r.id.toString(), 
-      status: r.situacao,
-      nome: r.hospedes[0]?.hospede?.nome || 'Não identificado',
-      quarto: r.quarto?.numero || 'N/A',
-      saida: dayjs.utc(r.dataSaida).format('DD/MM/YYYY')
-    }));
+    return reservas.map(r => {
+      // Se a reserva sofreu check-out antecipado/encerrada, o registro de verdade 
+      // passa a ser o momento exato da atualização (atualizadoEm).
+      const finalizada = r.situacao === 'CONCLUIDA';
+      const dataSaidaReal = finalizada ? r.atualizadoEm : r.dataSaida;
+      
+      return {
+        reserva: r.numeroReserva,
+        status: r.situacao,
+        nome: r.hospedes?.[0]?.hospede?.nome || 'Não informado',
+        quarto: r.quarto?.numero || 'S/N',
+        // Se já encerrou, mostra a data e a hora exata da ação no balcão.
+        // Se ainda está por vir, mostra apenas a data prevista de contrato.
+        saida: finalizada 
+          ? dayjs(dataSaidaReal).format('DD/MM/YYYY [às] HH:mm') 
+          : dayjs(dataSaidaReal).format('DD/MM/YYYY')
+      };
+    });
   }
 }
