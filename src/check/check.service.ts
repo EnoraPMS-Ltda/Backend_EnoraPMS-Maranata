@@ -41,39 +41,118 @@ export class CheckService {
     return updated;
   }
 
-  async checkin(hospedeId: string, operadorId: number) {
+  async checkin(
+    hospedeId: string, 
+    operadorId: number, 
+    payload?: { pagamento?: { valor: number, forma: string } }
+  ) {
     const guest = await this.findReservationGuestOrFail(hospedeId);
     const nomeOperador = await this.getOperadorNome(operadorId);
 
-    if (guest.situacao === StatusHospede.CHECKIN_REALIZADO) throw new BadRequestException('Check-in já foi realizado.');
-    
-    const updated = await this.prisma.reservaHospede.update({
-      where: { id: hospedeId },
-      data: { situacao: StatusHospede.CHECKIN_REALIZADO, checkinEm: new Date() },
-      include: this.guestInclude(),
+    if (guest.situacao === StatusHospede.CHECKIN_REALIZADO) {
+      throw new BadRequestException('Check-in já foi realizado.');
+    }
+
+    // Validação de Segurança no Backend
+    if (payload?.pagamento) {
+      if (!payload.pagamento.valor || payload.pagamento.valor <= 0) {
+        throw new BadRequestException('Valor do pagamento não pode ser nulo ou zero.');
+      }
+      if (!payload.pagamento.forma) {
+        throw new BadRequestException('Forma de pagamento é obrigatória.');
+      }
+    }
+
+    // Transação: Garante que Hóspede e Caixa Diário fiquem sincronizados
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // A. Efetiva o Check-in
+      const reservaHospede = await tx.reservaHospede.update({
+        where: { id: hospedeId },
+        data: { situacao: StatusHospede.CHECKIN_REALIZADO, checkinEm: new Date() },
+        include: this.guestInclude(),
+      });
+
+      // B. Grava a Transação Financeira Permanentemente
+      if (payload?.pagamento) {
+        // Atualiza a Reserva
+        await tx.reserva.update({
+          where: { id: reservaHospede.reservaId },
+          data: {
+            valorTotal: payload.pagamento.valor,
+            formaPagamento: payload.pagamento.forma,
+            statusPagamento: 'pago',
+            pagoEm: new Date()
+          }
+        });
+
+        // INSERÇÃO DIRETA NO LIVRO CAIXA (Tabela Financeiro)
+        await tx.financeiro.create({
+          data: {
+            descricao: `Adiantamento Check-in - Reserva ${reservaHospede.reserva.numeroReserva}`,
+            valor: payload.pagamento.valor,
+            metodo: payload.pagamento.forma,
+            tipo: 'RECEITA',
+            reservaId: reservaHospede.reservaId
+          }
+        });
+      }
+
+      return reservaHospede;
     });
 
-    this.logger.log(`[AUDITORIA] Ação: CHECKIN | Operador: [${nomeOperador}] | Reserva: [${updated.reserva.numeroReserva}] | Hóspede: [${updated.hospede.nome}]`);
-    
+    this.logger.log(`[AUDITORIA] CHECKIN | Operador: [${nomeOperador}] | Reserva: [${updated.reserva.numeroReserva}]`);
     await this.avaliarSituacaoReserva(updated.reservaId);
     return updated;
   }
 
-  async checkout(hospedeId: string, operadorId: number) {
+  async checkout(
+    hospedeId: string, 
+    operadorId: number, 
+    payload?: { pagamento?: { valor: number, forma: string } }
+  ) {
     const guest = await this.findReservationGuestOrFail(hospedeId);
     const nomeOperador = await this.getOperadorNome(operadorId);
 
-    if (guest.situacao === StatusHospede.CHECKOUT_REALIZADO) throw new BadRequestException('Check-out já foi realizado.');
-    if (guest.situacao !== StatusHospede.CHECKIN_REALIZADO) throw new BadRequestException('Check-out não permitido sem check-in.');
+    if (guest.situacao === StatusHospede.CHECKOUT_REALIZADO) {
+      throw new BadRequestException('Check-out já foi realizado.');
+    }
+    if (guest.situacao !== StatusHospede.CHECKIN_REALIZADO) {
+      throw new BadRequestException('Check-out não permitido sem check-in.');
+    }
 
-    const updated = await this.prisma.reservaHospede.update({
-      where: { id: hospedeId },
-      data: { situacao: StatusHospede.CHECKOUT_REALIZADO, checkoutEm: new Date() },
-      include: this.guestInclude(),
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const reservaHospede = await tx.reservaHospede.update({
+        where: { id: hospedeId },
+        data: { situacao: StatusHospede.CHECKOUT_REALIZADO, checkoutEm: new Date() },
+        include: this.guestInclude(),
+      });
+
+      if (payload?.pagamento) {
+        await tx.reserva.update({
+          where: { id: reservaHospede.reservaId },
+          data: {
+            valorTotal: payload.pagamento.valor,
+            formaPagamento: payload.pagamento.forma,
+            statusPagamento: 'pago',
+            pagoEm: new Date()
+          }
+        });
+
+        await tx.financeiro.create({
+          data: {
+            descricao: `Pagamento Check-out - Reserva ${reservaHospede.reserva.numeroReserva}`,
+            valor: payload.pagamento.valor,
+            metodo: payload.pagamento.forma,
+            tipo: 'RECEITA',
+            reservaId: reservaHospede.reservaId
+          }
+        });
+      }
+
+      return reservaHospede;
     });
 
-    this.logger.log(`[AUDITORIA] Ação: CHECKOUT | Operador: [${nomeOperador}] | Quarto: [${updated.reserva.quartoId}] | Hóspede: [${updated.hospede.nome}]`);
-
+    this.logger.log(`[AUDITORIA] CHECKOUT | Operador: [${nomeOperador}] | Quarto: [${updated.reserva.quartoId}]`);
     await this.avaliarSituacaoReserva(updated.reservaId);
     return updated;
   }
