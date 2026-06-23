@@ -6,44 +6,70 @@ import { CreateTransactionDto } from './financial.dto';
 export class FinancialService {
   constructor(private prisma: PrismaService) {}
 
+  // =========================================================================
+  // CAIXA DIÁRIO (CORRIGIDO: HORA EXATA E PROTEÇÃO CONTRA DUPLICIDADE)
+  // =========================================================================
   async getTodayTransactions() {
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
 
-    // 1. Busca Lançamentos Financeiros Manuais
-    const manualItems = await this.prisma.financeiro.findMany({
+    // 1. Busca TODAS as transações do Livro Caixa (Manuais + Automáticas do Check-in/out)
+    const registrosCaixa = await this.prisma.financeiro.findMany({
       where: {
         criadoEm: { gte: startOfDay, lt: endOfDay },
       },
+      include: { reserva: { include: { quarto: true } } }
     });
 
-    // 2. Busca Reservas Pagas no dia
-    const reservasPagas = await this.prisma.reserva.findMany({
+    // Filtro de Segurança: Extrai IDs processados para evitar que a receita seja contada duas vezes
+    const reservasProcessadas = registrosCaixa.map(r => r.reservaId).filter(Boolean);
+
+    // 2. Busca Reservas antigas/órfãs que foram pagas mas não geraram log no Financeiro
+    const reservasOrfas = await this.prisma.reserva.findMany({
       where: {
+        id: { notIn: reservasProcessadas as string[] },
         statusPagamento: { in: ['pago', 'PAGO', 'Pago'] },
         OR: [
           { pagoEm: { gte: startOfDay, lt: endOfDay } },
-          // Fallback: se 'pagoEm' não estiver preenchido, usa a data de atualização
-          { atualizadoEm: { gte: startOfDay, lt: endOfDay } } 
+          { atualizadoEm: { gte: startOfDay, lt: endOfDay } }
         ]
       },
       include: { quarto: true }
     });
 
-    // 3. Mapeia as Reservas para o formato do Caixa Diário
-    const mappedReservas = reservasPagas.map(r => ({
-      id: r.id, // O frontend suporta UUID aqui
-      descricao: `Reserva do Quarto: ${r.quarto?.numero || 'Sem Quarto atribuído'}`,
-      valor: r.valorTotal || 0,
-      metodo: r.formaPagamento || 'Não informado',
-      tipo: 'RECEITA',
-      criadoEm: r.pagoEm || r.atualizadoEm,
-      reservaId: r.id
-    }));
+    // 3. Mapeia e resgata a HORA EXATA formatada (HH:mm) para o Frontend
+    const mappedCaixa = registrosCaixa.map(c => {
+      const d = c.criadoEm;
+      return {
+        id: c.id,
+        descricao: c.descricao,
+        valor: c.valor,
+        metodo: c.metodo,
+        tipo: c.tipo,
+        criadoEm: d,
+        time: `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`,
+        reservaId: c.reservaId
+      };
+    });
 
-    // 4. Une, ordena cronologicamente e calcula o total
-    const items = [...manualItems, ...mappedReservas].sort(
+    const mappedReservas = reservasOrfas.map(r => {
+      // O pagoEm perdeu a hora no banco, mas o atualizadoEm guardou o clique exato!
+      const d = r.atualizadoEm; 
+      return {
+        id: r.id,
+        descricao: `Reserva do Quarto: ${r.quarto?.numero || 'Sem Quarto atribuído'}`,
+        valor: r.valorTotal || 0,
+        metodo: r.formaPagamento || 'Não informado',
+        tipo: 'RECEITA',
+        criadoEm: d,
+        time: `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`,
+        reservaId: r.id
+      };
+    });
+
+    // 4. Une tudo e ordena com precisão matemática (do MAIS RECENTE para o MAIS ANTIGO)
+    const items = [...mappedCaixa, ...mappedReservas].sort(
       (a, b) => b.criadoEm.getTime() - a.criadoEm.getTime()
     );
 
@@ -149,6 +175,7 @@ export class FinancialService {
       ocupacao: ocupacaoPercent
     };
   }
+
   // =========================================================================
   // LEMBRETES SALVOS DIRETAMENTE NO BANCO DE DADOS POSTGRESQL (CORRIGIDO)
   // =========================================================================
