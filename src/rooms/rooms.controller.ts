@@ -1,5 +1,6 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, Param } from '@nestjs/common';
 import { RoomsService } from './rooms.service';
+
 
 @Controller('rooms')
 export class RoomsController {
@@ -12,6 +13,8 @@ export class RoomsController {
     return this.roomsService.getRoomsByDate(date); 
   }
 
+  
+
   @Get('lista-simples')
   async listarQuartosFisicos() {
     return this.roomsService.getQuartosSimples();
@@ -22,5 +25,16 @@ export class RoomsController {
   @Get('reservation-map')
   async getReservationMap(@Query('start') start: string) {
     return this.roomsService.getReservationMap(start);
+  }
+
+  
+// GET /rooms/:roomNumber/details?date=YYYY-MM-DD
+  // Fornece detalhes completos de um quarto específico para a data fornecida
+  @Get(':roomNumber/details')
+  async getRoomDetails(
+    @Param('roomNumber') roomNumber: string,
+    @Query('date') date: string
+  ) {
+    return this.roomsService.getRoomDetailsByDate(roomNumber, date);
   }
 }
