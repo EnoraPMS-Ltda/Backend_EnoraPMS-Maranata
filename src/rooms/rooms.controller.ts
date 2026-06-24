@@ -12,6 +12,11 @@ export class RoomsController {
     return this.roomsService.getRoomsByDate(date); 
   }
 
+  @Get('lista-simples')
+  async listarQuartosFisicos() {
+    return this.roomsService.getQuartosSimples();
+  }
+
   // GET /rooms/reservation-map?start=YYYY-MM-DD
   // Gera a matriz de ocupação de 7 dias baseada em reservas, governança e manutenção
   @Get('reservation-map')

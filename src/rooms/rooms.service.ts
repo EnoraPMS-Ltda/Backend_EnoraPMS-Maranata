@@ -24,6 +24,13 @@ export class RoomsService {
     return this.getReservationMap(date, 1);
   }
 
+  async getQuartosSimples() {
+    return this.prisma.quarto.findMany({
+      select: { id: true, numero: true },
+      orderBy: { numero: 'asc' }
+    });
+  }
+
   // O motor analítico: Single Source of Truth
   async getReservationMap(start: string, days: number = 7) {
     const startDate = this.parseDateUtc(start);
