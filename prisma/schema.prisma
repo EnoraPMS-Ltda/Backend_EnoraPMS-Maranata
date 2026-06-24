@@ -139,6 +139,7 @@ model Hospede {
   nomeSocial        String?
   paisNacionalidade String   @default("BR")
   genero            String
+  generoDescricao   String? // Criado pq o ser humano não tem o que inventar
   dataNascimento    DateTime @db.Date
   raca              String?
   possuiDeficiencia String   @default("NAO")

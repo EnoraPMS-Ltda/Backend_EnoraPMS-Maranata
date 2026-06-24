@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { GuestsService } from './guests.service';
-import { CriarPessoaDto, AtualizarPessoaDto } from './dto';
+import { CriarPessoaDto, AtualizarPessoaDto } from './guests.dto';
 import { Hospede } from '@prisma/client';
 import type { Request } from 'express';
 import { AuthGuard } from '@nestjs/passport'; 

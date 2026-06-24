@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CriarPessoaDto, AtualizarPessoaDto } from './dto';
+import { CriarPessoaDto, AtualizarPessoaDto } from './guests.dto';
 import { Prisma, Hospede } from '@prisma/client';
 
 @Injectable()
@@ -132,6 +132,7 @@ export class GuestsService {
       nomeSocial: this.sanitizeNullableString(pessoa.nome_social),
       paisNacionalidade: pessoa.PaisNacionalidade_id || 'BR',
       genero: pessoa.genero_id,
+      generoDescricao: pessoa.genero_id === 'OUTRO' ? this.sanitizeNullableString(pessoa.genero_descricao) : null,
       dataNascimento: new Date(`${pessoa.data_nascimento}T00:00:00.000Z`),
       raca: pessoa.raca_id || null,
       possuiDeficiencia: pessoa.deficiencia_id || 'NAO',
@@ -157,7 +158,21 @@ export class GuestsService {
     
     if (pessoa.nome_social !== undefined) data.nomeSocial = this.sanitizeNullableString(pessoa.nome_social);
     if (pessoa.PaisNacionalidade_id !== undefined) data.paisNacionalidade = pessoa.PaisNacionalidade_id;
-    if (pessoa.genero_id !== undefined) data.genero = pessoa.genero_id;
+    if (pessoa.genero_id !== undefined) {
+      data.genero = pessoa.genero_id;
+      // Trava: Limpa a descrição se mudar para um gênero padrão
+      if (pessoa.genero_id !== 'OUTRO') {
+        data.generoDescricao = null;
+      }
+    }
+    
+    // Atualiza a descrição apenas se for enviada e o gênero for OUTRO
+    if (pessoa.genero_descricao !== undefined) {
+      // Confirma se o gênero novo (ou o atual) é OUTRO antes de aceitar a string
+      if (data.genero === 'OUTRO' || pessoa.genero_id === 'OUTRO') {
+        data.generoDescricao = this.sanitizeNullableString(pessoa.genero_descricao);
+      }
+    }
     if (pessoa.data_nascimento !== undefined) data.dataNascimento = new Date(`${pessoa.data_nascimento}T00:00:00.000Z`);
     if (pessoa.raca_id !== undefined) data.raca = this.sanitizeNullableString(pessoa.raca_id);
     

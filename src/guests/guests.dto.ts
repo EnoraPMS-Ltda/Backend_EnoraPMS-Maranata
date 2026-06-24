@@ -77,7 +77,7 @@ class DocumentoDto {
 class ContatoDto {
   @IsEmail({}, { message: 'Email inválido' })
   @IsOptional()
-  @Transform(({ value }) => value === '' ? undefined : value) // Transforma "" em undefined
+  @Transform(({ value }) => value === '' ? undefined : value)
   email?: string;
 
   @IsString()
@@ -156,6 +156,13 @@ class PessoaDto {
   @IsNotEmpty({ message: 'Gênero é obrigatório' })
   @IsIn(['HOMEM', 'MULHER', 'OUTRO', 'NAOINFORMADO'], { message: 'Gênero inválido' })
   genero_id!: string;
+
+  @ValidateIf((o) => o.genero_id === 'OUTRO')
+  @IsString()
+  @IsOptional()
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @IsNotEmpty({ message: 'A descrição do gênero é obrigatória quando gênero = OUTRO' })
+  genero_descricao?: string;
 
   @IsDateString({}, { message: 'Data de nascimento inválida' })
   @IsNotEmpty({ message: 'Data de nascimento é obrigatória' })
