@@ -5,7 +5,7 @@ WORKDIR /app
 
 # Otimização de cache do Docker: copia apenas declarações de dependências primeiro
 COPY package*.json ./
-COPY prisma ./prisma/
+COPY prisma ./prisma/     
 
 # Instalação limpa e determinística para ambientes de CI/CD
 RUN npm ci
