@@ -149,13 +149,12 @@ export class AuthService {
   /**
    * Atualiza nome e e-mail de um usuário específico
    */
-  async updateUser(id: number, data: { nome: string; email: string }) {
+  async updateUser(id: number, data: { nome: string; email: string; perfil: string }) {
     const userExists = await this.prisma.usuario.findUnique({ where: { id } });
     if (!userExists) {
       throw new ConflictException('Usuário não encontrado.');
     }
 
-    // Verifica se o e-mail já pertence a outro usuário
     if (data.email !== userExists.email) {
       const emailInUse = await this.prisma.usuario.findUnique({ where: { email: data.email } });
       if (emailInUse) {
@@ -168,6 +167,7 @@ export class AuthService {
       data: {
         nome: data.nome,
         email: data.email,
+        perfil: data.perfil as any,
       },
       select: { id: true, nome: true, email: true, perfil: true }
     });

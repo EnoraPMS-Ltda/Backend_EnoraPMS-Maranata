@@ -45,7 +45,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   updateUser(
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { nome: string; email: string }
+    @Body() body: { nome: string; email: string; perfil: string }
   ) {
     return this.authService.updateUser(id, body);
   }
