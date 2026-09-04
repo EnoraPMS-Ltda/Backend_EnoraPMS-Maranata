@@ -87,6 +87,41 @@ export class AuthService {
   }
 
   /**
+   * Retorna todos os usuários (omitindo a senha hash por segurança)
+   */
+  async getAllUsers() {
+    return this.prisma.usuario.findMany({
+      select: {
+        id: true,
+        nome: true,
+        email: true,
+        perfil: true,
+      },
+      orderBy: { id: 'desc' },
+    });
+  }
+
+  /**
+   * Altera a senha de um usuário específico
+   */
+  async changeUserPassword(id: number, novaSenha: string) {
+    const userExists = await this.prisma.usuario.findUnique({ where: { id } });
+    
+    if (!userExists) {
+      throw new ConflictException('Usuário não encontrado.');
+    }
+
+    const senhaHash = await argon2.hash(novaSenha);
+
+    await this.prisma.usuario.update({
+      where: { id },
+      data: { senhaHash },
+    });
+
+    return { message: 'Senha atualizada com sucesso' };
+  }
+
+  /**
    * Função privada auxiliar para consolidar a escrita do log de auditoria
    */
   private async registrarLogAcesso(
@@ -108,6 +143,33 @@ export class AuthService {
     }).catch(err => {
       // Falhas no log não devem derrubar o login, mas devem alertar a infraestrutura
       console.error('[ERRO CRÍTICO] Falha ao gravar log de acesso:', err);
+    });
+  }
+
+  /**
+   * Atualiza nome e e-mail de um usuário específico
+   */
+  async updateUser(id: number, data: { nome: string; email: string }) {
+    const userExists = await this.prisma.usuario.findUnique({ where: { id } });
+    if (!userExists) {
+      throw new ConflictException('Usuário não encontrado.');
+    }
+
+    // Verifica se o e-mail já pertence a outro usuário
+    if (data.email !== userExists.email) {
+      const emailInUse = await this.prisma.usuario.findUnique({ where: { email: data.email } });
+      if (emailInUse) {
+        throw new ConflictException('Este e-mail já está em uso por outro usuário.');
+      }
+    }
+
+    return this.prisma.usuario.update({
+      where: { id },
+      data: {
+        nome: data.nome,
+        email: data.email,
+      },
+      select: { id: true, nome: true, email: true, perfil: true }
     });
   }
 }

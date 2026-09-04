@@ -1,4 +1,4 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, Req } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Req, Get, Patch, Param, ParseIntPipe } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './auth.register.dto';
 import type { Request } from 'express';
@@ -24,5 +24,29 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED)
   register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);
+  }
+
+  @Get('users')
+  @HttpCode(HttpStatus.OK)
+  getAllUsers() {
+    return this.authService.getAllUsers();
+  }
+
+  @Patch('users/:id/password')
+  @HttpCode(HttpStatus.OK)
+  changePassword(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { novaSenha: string }
+  ) {
+    return this.authService.changeUserPassword(id, body.novaSenha);
+  }
+
+  @Patch('users/:id')
+  @HttpCode(HttpStatus.OK)
+  updateUser(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { nome: string; email: string }
+  ) {
+    return this.authService.updateUser(id, body);
   }
 }
