@@ -171,7 +171,7 @@ class PessoaDto {
   @IsString()
   @IsOptional()
   @Transform(({ value }) => value === '' ? undefined : value)
-  @IsIn(['AMARELA', 'BRANCA', 'INDIGENA', 'PARDA', 'PRETA', 'NAOINFORMAR'], { message: 'Raça inválida' })
+  @IsIn(['AMARELA', 'BRANCA', 'INDIGENA', 'PARDA', 'PRETA', 'NAOINFORMADO'], { message: 'Raça inválida' })
   raca_id?: string;
 
   @IsString()
